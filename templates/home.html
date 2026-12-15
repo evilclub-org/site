@@ -1,7 +1,7 @@
 {{define "main"}}
 {{with .Data}}
 <div class="home-logo">{{logo}}</div>
-<div class="home-intro">{{.Intro}}</div>
+<div class="home-intro" data-type>{{.Intro}}{{with .Note}}<div class="k-dim">{{.}}</div>{{end}}</div>
 {{with .Next}}
 <a class="k-note home-next" href="{{.Path}}">
   <span class="k-dim">next ›</span> <span class="k-accent">{{.Name}}</span>{{with .Title}}: {{.}}{{end}}

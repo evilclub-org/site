@@ -234,7 +234,7 @@ func (a *app) render(w http.ResponseWriter, r *http.Request, name string, p ui.P
 	}
 	if p.Status == nil {
 		if me := evil.UserFrom(r); me.LoggedIn() {
-			p.Status = a.undo.status(me.Handle)
+			p.Status = a.undo.status(me.Handle, r.URL.Path)
 		}
 	}
 	a.ui.Render(w, r, name, p)

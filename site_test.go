@@ -498,3 +498,58 @@ func TestClaimsAndRepeats(t *testing.T) {
 		t.Errorf("after leaving = %s", w.Body)
 	}
 }
+
+func TestUndoNoteStaysOnItsPage(t *testing.T) {
+	u := newUndos()
+	u.did("ada", "saved your profile", func() error { return nil })
+	if s := u.status("ada", "/me/profile"); s == nil || s.Undo == "" {
+		t.Fatal("the page you land on shows the note, with undo")
+	}
+	if u.status("ada", "/me/profile") == nil {
+		t.Error("refreshing that page keeps it")
+	}
+	if u.status("ada", "/members/ada") != nil || u.status("ada", "/me/profile") != nil {
+		t.Error("another page clears it for good")
+	}
+}
+
+func TestKindOf(t *testing.T) {
+	heic := append([]byte{0, 0, 0, 24}, []byte("ftypheic")...)
+	webp := append([]byte("RIFF\x00\x00\x00\x00WEBPVP8 "), make([]byte, 16)...)
+	for raw, want := range map[string]string{string(heic): "HEIC photo", string(webp): "WebP picture", "hello": "file"} {
+		if got := kindOf([]byte(raw)); got != want {
+			t.Errorf("kindOf = %q, want %q", got, want)
+		}
+	}
+}
+
+func TestProseHoverWords(t *testing.T) {
+	h := string(prose("compete and {connect}.\n\nWe're {evil}, really {evil}. {glow}"))
+	for _, want := range []string{`class="k-scramble" tabindex="0" data-alt="conquer">connect<`, `id="def-evil-1"`, `id="def-evil-2"`,
+		"alias for kind", `<span class="k-accent">glow</span>`} {
+		if !strings.Contains(h, want) {
+			t.Errorf("prose is missing %s in %s", want, h)
+		}
+	}
+}
+
+func TestImportTexts(t *testing.T) {
+	dir := t.TempDir()
+	db, err := openStore(filepath.Join(dir, "site.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.setText("welcome", "edited here", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "content.json")
+	os.WriteFile(path, []byte(`{"home":"old {connect} text","home_note":"a note","welcome_subject":"subj","welcome_intro":"hi","welcome_outro":"bye"}`), 0o600)
+	if err := importTexts(db, path); err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]string{"home": "old {connect} text", "home_note": "a note", "welcome_subject": "subj", "welcome": "edited here"} {
+		if got, _ := db.text(key); got == nil || got.Body != want {
+			t.Errorf("%s = %v, want %q", key, got, want)
+		}
+	}
+}

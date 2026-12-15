@@ -13,13 +13,13 @@
   <div>
     <form class="pic-upload" method="post" action="/me/profile/picture" enctype="multipart/form-data">
       <label class="k-dim" for="f-picture">upload one</label>
-      <input id="f-picture" name="picture" type="file" accept="image/png,image/jpeg,image/gif" required>
-      <button class="k-btn">upload</button>
+      <input id="f-picture" name="picture" type="file" accept="image/*" required>
+      <button class="k-btn pic-send">upload</button>
     </form>
     {{if .P.HasPicture}}
     <form method="post" action="/me/profile/picture/remove"><button class="k-btn" data-confirm="really? back to the axolotl">use my axolotl again</button></form>
     {{end}}
-    <p class="k-hint">Cropped square from the middle, 512 px at most.{{if not .P.HasPicture}} Or pick your axolotl's colours below.{{end}}</p>
+    <p class="k-hint pic-hint">Any photo; it's cropped square from the middle, 512 px at most.{{if not .P.HasPicture}} Or pick your axolotl's colours below.{{end}}</p>
   </div>
 </div>
 
@@ -67,3 +67,5 @@
 </form>
 {{end}}
 {{end}}
+
+{{define "scripts"}}<script src="/static/profile.js?v=2" defer></script>{{end}}

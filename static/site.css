@@ -85,3 +85,6 @@ h1 + .k-prompt, .k-prompt:first-child { margin-top: 0; }
 @media (max-width: 640px) {
   .k-row.ev-row { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "chip when when" "what what act"; column-gap: 12px; }
 }
+
+/* the homepage note (news) under the text: dim, as on the old site */
+.home-intro .k-dim p { color: var(--dim); }

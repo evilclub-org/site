@@ -528,10 +528,12 @@ func (a *app) profileSave(w http.ResponseWriter, r *http.Request, me evil.User) 
 
 // pictureSave takes an upload, crops it square from the middle, and keeps it at 512px at most.
 func (a *app) pictureSave(w http.ResponseWriter, r *http.Request, me evil.User) {
-	r.Body = http.MaxBytesReader(w, r.Body, 6<<20)
+	// The page's script shrinks pictures to 512 px before sending; this limit is for browsers
+	// without it, sending a phone photo as it is.
+	r.Body = http.MaxBytesReader(w, r.Body, 25<<20)
 	f, _, err := r.FormFile("picture")
 	if err != nil {
-		a.pictureProblem(w, r, me, "Pick a picture first (5 MB at most).")
+		a.pictureProblem(w, r, me, "Pick a picture first (20 MB at most).")
 		return
 	}
 	defer f.Close()
@@ -541,8 +543,12 @@ func (a *app) pictureSave(w http.ResponseWriter, r *http.Request, me evil.User) 
 		return
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
-	if err != nil || cfg.Width*cfg.Height > 40_000_000 {
-		a.pictureProblem(w, r, me, "That isn't a PNG, JPEG or GIF this can read, or it's huge.")
+	if err != nil {
+		a.pictureProblem(w, r, me, "This reads PNG, JPEG and GIF, and that "+kindOf(raw)+" isn't one. A screenshot of it works.")
+		return
+	}
+	if cfg.Width*cfg.Height > 40_000_000 {
+		a.pictureProblem(w, r, me, "That picture is over 40 megapixels. A smaller copy or a screenshot works.")
 		return
 	}
 	img, _, err := image.Decode(bytes.NewReader(raw))
@@ -581,6 +587,21 @@ func (a *app) pictureRemove(w http.ResponseWriter, r *http.Request, me evil.User
 	}
 	a.undo.did(me.Handle, "back to your axolotl", func() error { return a.db.setPicture(me.Handle, old) })
 	a.back(w, r, "/me/profile")
+}
+
+// kindOf names an upload the decoders refused, for the error message.
+func kindOf(raw []byte) string {
+	switch {
+	case len(raw) >= 12 && string(raw[4:12]) == "ftypheic", len(raw) >= 12 && string(raw[4:12]) == "ftypheix", len(raw) >= 12 && string(raw[4:12]) == "ftypmif1":
+		return "HEIC photo"
+	case len(raw) >= 12 && string(raw[4:12]) == "ftypavif":
+		return "AVIF picture"
+	case http.DetectContentType(raw) == "image/webp":
+		return "WebP picture"
+	case strings.HasPrefix(http.DetectContentType(raw), "image/"):
+		return strings.TrimPrefix(http.DetectContentType(raw), "image/") + " picture"
+	}
+	return "file"
 }
 
 // squareDown crops the middle square and shrinks it to at most size, averaging pixels.

@@ -192,13 +192,52 @@ func (a *app) demoLogin(w http.ResponseWriter, r *http.Request) {
 
 // ---- importing old become-evil answers
 
+// importTexts takes the old site's content.json: the homepage text and its note, and the
+// welcome email. A text already edited here is kept; it prints which ones it set.
+func importTexts(db *store, path string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var c struct {
+		Home           string `json:"home"`
+		HomeNote       string `json:"home_note"`
+		WelcomeSubject string `json:"welcome_subject"`
+		WelcomeIntro   string `json:"welcome_intro"`
+		WelcomeOutro   string `json:"welcome_outro"`
+	}
+	if err := json.Unmarshal(b, &c); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	welcome := strings.TrimSpace(c.WelcomeIntro + "\n\n" + c.WelcomeOutro)
+	for _, t := range []struct{ key, body string }{
+		{"home", c.Home}, {"home_note", c.HomeNote}, {"welcome_subject", c.WelcomeSubject}, {"welcome", welcome},
+	} {
+		body := strings.TrimSpace(strings.ReplaceAll(t.body, "\r", ""))
+		if body == "" {
+			continue
+		}
+		if have, err := db.text(t.key); err != nil {
+			return err
+		} else if have != nil {
+			fmt.Printf("text %s: kept, it was already edited here\n", t.key)
+			continue
+		}
+		if err := db.setText(t.key, body, "import"); err != nil {
+			return err
+		}
+		fmt.Printf("text %s: set from the old site\n", t.key)
+	}
+	return nil
+}
+
 // importSignups reads the old site's submissions.jsonl. Each answer waits, keyed by a hash of
 // the email, until its owner joins; then it moves onto their profile. It prints counts only.
 //
-//	site import data/submissions.jsonl
+//	site import data/submissions.jsonl data/content.json
 func importSignups(dir string, files []string) error {
 	if len(files) == 0 {
-		return fmt.Errorf("usage: site import <submissions.jsonl>")
+		return fmt.Errorf("usage: site import <submissions.jsonl> [content.json]")
 	}
 	db, err := openStore(filepath.Join(dir, "site.db"))
 	if err != nil {
@@ -206,6 +245,12 @@ func importSignups(dir string, files []string) error {
 	}
 	added, seen := 0, 0
 	for _, path := range files {
+		if strings.HasSuffix(path, ".json") { // the old site's content.json: its texts
+			if err := importTexts(db, path); err != nil {
+				return err
+			}
+			continue
+		}
 		f, err := os.Open(path)
 		if err != nil {
 			return err

@@ -15,6 +15,8 @@ import (
 
 // Site text is what admins can rewrite without a deploy. The format is small on purpose:
 // blank lines split paragraphs, {word} glows, [text](link) links, and @you is the reader.
+// Two words are special, as on the old site: {connect} scrambles into "conquer" on hover, and
+// {evil} opens its definition.
 type textDef struct {
 	Key, Name, Help, Default string
 }
@@ -25,6 +27,7 @@ var textList = []textDef{
 			"We're {evil}: we help elderly people cross roads, plant trees, open-source our code, and are generally kind.\n\n" +
 			"Work on your own project, at your own pace. Then ship it: put it somewhere real people can use it.\n\n" +
 			"Every so often we run a themed event. The next one is below."},
+	{"home_note", "homepage note", "a dim line under the homepage text, for news; empty hides it", ""},
 	{"contact", "contact line", "the line at the bottom of the homepage", "[axolotl@evilclub.org](mailto:axolotl@evilclub.org)"},
 	{"become", "become-evil intro", "above the questions", "A few questions, so we can plan meetings around you. You can change your answers later."},
 	{"become_done", "become-evil thanks", "after someone answers", "You're evil now. We'll email you the time and place of the first meeting."},
@@ -66,6 +69,7 @@ var (
 // prose renders site text as HTML: escape first, then the few marks it knows.
 func prose(s string) template.HTML {
 	var b strings.Builder
+	defs := 0
 	for _, para := range strings.Split(strings.ReplaceAll(s, "\r", ""), "\n\n") {
 		if para = strings.TrimSpace(para); para == "" {
 			continue
@@ -79,6 +83,13 @@ func prose(s string) template.HTML {
 			}
 			return `<a href="` + html.EscapeString(href) + `">` + sub[1] + `</a>`
 		})
+		p = strings.ReplaceAll(p, "{connect}", `<span class="k-scramble" tabindex="0" data-alt="conquer">connect</span>`)
+		for strings.Contains(p, "{evil}") {
+			defs++
+			id := "def-evil-" + strconv.Itoa(defs)
+			p = strings.Replace(p, "{evil}", `<span class="k-def"><button type="button" class="k-def-term" aria-describedby="`+id+
+				`">evil</button><span class="k-def-card" role="tooltip" id="`+id+`"><b>evil</b> <i>adj.</i> alias for kind.</span></span>`, 1)
+		}
 		p = glowRE.ReplaceAllString(p, `<span class="k-accent">$1</span>`)
 		b.WriteString("<p>" + strings.ReplaceAll(p, "\n", "<br>") + "</p>\n")
 	}
@@ -88,14 +99,14 @@ func prose(s string) template.HTML {
 // ---- homepage
 
 type homeData struct {
-	Intro, Contact template.HTML
-	Next           *event
-	Answered       bool
+	Intro, Note, Contact template.HTML
+	Next                 *event
+	Answered             bool
 }
 
 func (a *app) home(w http.ResponseWriter, r *http.Request) {
 	me := evil.UserFrom(r)
-	d := homeData{Intro: prose(a.textOr("home", me.Handle)), Contact: prose(a.textOr("contact", me.Handle))}
+	d := homeData{Intro: prose(a.textOr("home", me.Handle)), Note: prose(a.textOr("home_note", me.Handle)), Contact: prose(a.textOr("contact", me.Handle))}
 	events, err := a.db.events()
 	if err != nil {
 		a.fail(w, r, err)
@@ -118,7 +129,9 @@ func (a *app) home(w http.ResponseWriter, r *http.Request) {
 			d.Answered = true
 		}
 	}
-	a.render(w, r, "home", ui.Page{Refresh: true, Data: d})
+	p := ui.Page{Refresh: true, Data: d}
+	p.Fx.Text = true // the text types itself out, and connect scrambles, as on the old site
+	a.render(w, r, "home", p)
 }
 
 // ---- become-evil: the questions, once you have an account

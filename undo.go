@@ -21,6 +21,7 @@ type undos struct {
 type undoable struct {
 	text, token string
 	at          time.Time
+	page        string       // where it was first shown; any other page means it's been seen
 	undo        func() error // nil: nothing to undo, just say what happened
 	undone      bool
 }
@@ -36,11 +37,20 @@ func (u *undos) did(handle, text string, undo func() error) {
 	u.last[handle] = &undoable{text: text, token: rand.Text()[:16], at: time.Now(), undo: undo}
 }
 
-func (u *undos) status(handle string) *ui.Status {
+// status is the bar for the page at path: what the member just did, with undo. It shows on
+// the page they land on after doing it (and that page's own refreshes), and goes away once
+// they move to another page, so it doesn't follow them around.
+func (u *undos) status(handle, path string) *ui.Status {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	l := u.last[handle]
 	if l == nil || time.Since(l.at) > undoLife {
+		return nil
+	}
+	if l.page == "" {
+		l.page = path
+	} else if l.page != path {
+		delete(u.last, handle)
 		return nil
 	}
 	s := &ui.Status{Text: l.text}
