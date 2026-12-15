@@ -102,7 +102,7 @@ func TestWhoMayDoWhat(t *testing.T) {
 	}{
 		{"", "GET", "/", 200},
 		{"", "GET", "/members/nyx", 200},
-		{"", "GET", "/become-evil", http.StatusSeeOther},
+		{"", "GET", "/hello", http.StatusSeeOther},
 		{"", "POST", "/join/x", http.StatusUnauthorized},
 		{"nyx", "GET", "/me/profile", 200},
 		{"nyx", "GET", "/admin", http.StatusForbidden},
@@ -133,7 +133,7 @@ func TestProfileVisibility(t *testing.T) {
 	ta := newTestApp(t)
 	w := ta.as("nyx", "POST", "/me/profile", url.Values{"name": {"Nyx"}, "place": {"Delft"}, "pronouns": {"she/her"},
 		"bio": {"chess bots"}, "who-bio": {"members"}, "bday-d": {"31"}, "bday-m": {"07"}, "bday-y": {"2001"},
-		"s-site-0": {"github"}, "s-value-0": {"nyxgh"}, "s-who-0": {"members"}})
+		"s-value-0": {"github.com/nyxgh"}, "s-who-0": {"members"}})
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("save = %d: %s", w.Code, w.Body)
 	}
@@ -165,25 +165,35 @@ func TestProfileVisibility(t *testing.T) {
 	}
 }
 
-func TestBecomeEvil(t *testing.T) {
+func TestHello(t *testing.T) {
 	ta := newTestApp(t)
-	f := url.Values{"first": {"Nyx"}, "day": {"thu-13", "wed-18", "fri-18", "made-up"}, "evilness": {"9"}, "aspire": {"a bot"}, "sticker": {"0042"}}
-	if w := ta.as("nyx", "POST", "/become-evil", f); w.Code != http.StatusSeeOther {
-		t.Fatalf("answer = %d", w.Code)
+	if w := ta.as("nyx", "GET", "/become-evil", nil); w.Header().Get("Location") != "/hello" {
+		t.Errorf("old link goes to %q", w.Header().Get("Location"))
+	}
+	page := ta.as("nyx", "GET", "/hello?next=/events/chess", nil).Body.String()
+	for _, want := range []string{"how evil are you?", "what do you want to make?", "anything for us?", `href="/events/chess">skip`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "first name") || strings.Contains(page, "which days") {
+		t.Error("name and days are no longer asked")
+	}
+	if strings.Contains(ta.as("nyx", "GET", "/me/profile", nil).Body.String(), "become-evil") {
+		t.Error("the account menu still has become-evil")
+	}
+	// an old sign-up's name and days survive the new answers
+	ta.db.saveAnswers("nyx", &answers{First: "Nyx", Days: []string{"thu-13"}, Evilness: 2})
+	f := url.Values{"evilness": {"9"}, "aspire": {"a bot"}, "sticker": {"0042"}, "next": {"//evil.example"}}
+	if w := ta.as("nyx", "POST", "/hello", f); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/events" {
+		t.Fatalf("answer = %d %s", w.Code, w.Header().Get("Location"))
 	}
 	p, _ := ta.db.findProfile("nyx")
-	if a := p.Answers; a == nil || strings.Join(a.Days, ",") != "thu-13,wed-18,fri-18" || a.Evilness != 5 || a.Sticker != "0042" || p.Name != "Nyx" {
-		t.Fatalf("answers = %+v, name %q", p.Answers, p.Name)
-	}
-	// the ↑ button without JavaScript moves a day and saves nothing
-	f.Set("first", "")
-	f.Set("day-move", "1:up")
-	w := ta.as("nyx", "POST", "/become-evil", f)
-	if w.Code != 200 || strings.Index(w.Body.String(), "Wednesday") > strings.Index(w.Body.String(), "Thursday") {
-		t.Error("move didn't reorder")
+	if a := p.Answers; a == nil || a.First != "Nyx" || strings.Join(a.Days, ",") != "thu-13" || a.Evilness != 5 || a.Aspire != "a bot" || a.Sticker != "0042" {
+		t.Fatalf("answers = %+v", p.Answers)
 	}
 	csv := ta.as("boss", "GET", "/admin/signups.csv", nil).Body.String()
-	if !strings.Contains(csv, "nyx,Nyx,") || !strings.Contains(csv, "Thursday 1 PM > Wednesday 6 PM") {
+	if !strings.Contains(csv, "nyx,Nyx,") || !strings.Contains(csv, "a bot") {
 		t.Errorf("csv = %s", csv)
 	}
 }
@@ -602,5 +612,51 @@ func TestPhoneSetup(t *testing.T) {
 	ta.as("nyx", "POST", "/me/notify/phone", url.Values{"on": {"0"}})
 	if p, _ := ta.db.findProfile("nyx"); p.NtfyOn || p.NtfyTopic == "" {
 		t.Error("turning off keeps the topic for next time")
+	}
+}
+
+func TestEventDates(t *testing.T) {
+	day := func(s string) time.Time { d, _ := time.Parse("2006-01-02", s); return d }
+	for _, c := range []struct{ from, to, want string }{
+		{"2026-11-25", "2026-11-25", "25 Nov 2026"},
+		{"2026-12-12", "2026-12-20", "12 Dec – 20 Dec 2026"},
+	} {
+		if got := (event{Starts: day(c.from), Ends: day(c.to)}).Dates(); got != c.want {
+			t.Errorf("Dates(%s, %s) = %q, want %q", c.from, c.to, got, c.want)
+		}
+	}
+}
+
+func TestSocialLink(t *testing.T) {
+	for _, c := range []struct{ in, link, site string }{
+		{"github.com/nyx", "https://github.com/nyx", "github"},
+		{"https://www.linkedin.com/in/nyx/", "https://linkedin.com/in/nyx/", "linkedin"},
+		{"nyx.itch.io", "https://nyx.itch.io", "itch"},
+		{"https://bsky.app/profile/nyx", "https://bsky.app/profile/nyx", "bsky"},
+		{"shop.example.co.uk/nyx", "https://shop.example.co.uk/nyx", "example"},
+		{"@nyx", "", ""},
+		{"javascript:alert(1)", "", ""},
+		{"https://ev il.com", "", ""},
+	} {
+		link, site, err := socialLink(c.in)
+		if link != c.link || site != c.site || (err != nil) != (c.link == "") {
+			t.Errorf("socialLink(%q) = %q %q %v", c.in, link, site, err)
+		}
+	}
+}
+
+func TestSocialsOnPortfolio(t *testing.T) {
+	ta := newTestApp(t)
+	ta.as("nyx", "POST", "/me/profile", url.Values{"s-value-0": {"github.com/nyx"}, "s-value-1": {"https://nyx.itch.io/"}})
+	page := ta.as("", "GET", "/members/nyx", nil).Body.String()
+	if !strings.Contains(page, `<a href="https://github.com/nyx" rel="me noopener">github</a>`) || !strings.Contains(page, `>itch</a>`) {
+		t.Error("links show by their site's name")
+	}
+	w := ta.as("nyx", "POST", "/me/profile", url.Values{"s-value-0": {"not a link"}})
+	if !strings.Contains(w.Body.String(), "A link, like github.com/you.") {
+		t.Error("a bad link says so")
+	}
+	if p, _ := ta.db.findProfile("nyx"); len(p.Socials) != 2 {
+		t.Errorf("a bad form saved socials %+v", p.Socials)
 	}
 }

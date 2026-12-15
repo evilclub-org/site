@@ -4,15 +4,13 @@
 <div class="home-intro" data-type>{{.Intro}}{{with .Note}}<div class="k-dim">{{.}}</div>{{end}}</div>
 {{with .Next}}
 <a class="k-note home-next" href="{{.Path}}">
-  <span class="k-dim">next ›</span> <span class="k-accent">{{.Name}}</span>{{with .Title}}: {{.}}{{end}}
+  <span class="k-dim">next ›</span> <span class="k-accent">{{.Name}}</span>{{if and .Title (ne .Title .Name)}}: {{.Title}}{{end}}
   <span class="k-dim k-small home-next-path">{{.Path}}</span>
 </a>
 {{end}}
 <div class="k-solo">
 {{- if not $.User.LoggedIn}}
-  <a class="k-cmd k-primary" href="/login?next=/become-evil">become-evil</a>
-{{- else if not .Answered}}
-  <a class="k-cmd k-primary" href="/become-evil">become-evil</a>
+  <a class="k-cmd k-primary" href="/login?next=/events">become-evil</a>
 {{- else}}
   <a class="k-cmd" href="/events">ls events</a>
 {{- end}}

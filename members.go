@@ -28,7 +28,6 @@ var meSide = []ui.Link{
 	{Text: "account", Href: "/me", Key: "a"},
 	{Text: "profile", Href: "/me/profile", Key: "p"},
 	{Text: "notifications", Href: "/me/notify", Key: "n"},
-	{Text: "become-evil", Href: "/become-evil", Key: "b"},
 }
 
 // Who sees a profile field: everyone, members, or only the member.
@@ -344,15 +343,42 @@ type shown struct {
 }
 
 type socialRow struct {
-	Site, Value ui.Field
-	Who         shown
+	Value ui.Field
+	Who   shown
 }
 
 func (p *profile) shown(f ui.Field) shown {
 	return shown{F: f, WhoName: "who-" + f.Name, Who: p.who(f.Name)}
 }
 
-var socialSites = []string{"github", "bluesky", "mastodon", "instagram", "discord", "youtube", "other"}
+// socialLink reads any link someone pastes, "github.com/you" or "https://www.linkedin.com/in/you/",
+// and names it by its domain's main word: github, linkedin, itch (for you.itch.io).
+func socialLink(raw string) (link, site string, err error) {
+	raw = strings.TrimSpace(raw)
+	if !strings.Contains(raw, "://") {
+		raw = "https://" + raw
+	}
+	u, perr := url.Parse(raw)
+	host := ""
+	if perr == nil {
+		host = strings.ToLower(u.Hostname())
+	}
+	if perr != nil || (u.Scheme != "https" && u.Scheme != "http") || !strings.Contains(host, ".") || len(raw) > 200 ||
+		strings.ContainsAny(raw, " <>\"") {
+		return "", "", errors.New("A link, like github.com/you.")
+	}
+	labels := strings.Split(strings.TrimPrefix(host, "www."), ".")
+	name := labels[0]
+	if n := len(labels); n >= 2 {
+		name = labels[n-2]
+		// example.co.uk, example.com.au: the word before the country's own suffix
+		if n >= 3 && len(labels[n-1]) == 2 && slices.Contains([]string{"co", "com", "org", "net", "ac", "gov", "edu", "ne", "or"}, labels[n-2]) {
+			name = labels[n-3]
+		}
+	}
+	u.Host = strings.TrimPrefix(u.Host, "www.")
+	return u.String(), name, nil
+}
 
 func (a *app) profilePage(w http.ResponseWriter, r *http.Request, me evil.User) {
 	p, err := a.db.profile(me.Handle)
@@ -382,14 +408,13 @@ func (a *app) profileForm(w http.ResponseWriter, r *http.Request, p *profile, er
 	}
 	rows := append(slices.Clone(p.Socials), social{Who: seeEveryone}) // always one empty row to add another
 	for i, s := range rows {
-		var opts []ui.Option
-		for _, site := range socialSites {
-			opts = append(opts, ui.Option{Value: site, Text: site, Selected: site == s.Site})
-		}
 		n := strconv.Itoa(i)
+		label := "link"
+		if s.Site != "" {
+			label = s.Site
+		}
 		d.Socials = append(d.Socials, socialRow{
-			Site:  ui.Field{Name: "s-site-" + n, Label: "site", Type: "select", Options: opts},
-			Value: ui.Field{Name: "s-value-" + n, Label: "you there", Value: s.Value, Placeholder: "handle or link"},
+			Value: ui.Field{Name: "s-value-" + n, Label: label, Value: s.Value, Placeholder: "github.com/you", Err: errs["s-"+n]},
 			Who:   shown{WhoName: "s-who-" + n, Who: s.Who},
 		})
 	}
@@ -514,16 +539,20 @@ func (a *app) profileSave(w http.ResponseWriter, r *http.Request, me evil.User) 
 	p.Socials = []social{}
 	for i := 0; i < 20; i++ {
 		n := strconv.Itoa(i)
-		v := clip(r.FormValue("s-value-"+n), 100)
-		site := r.FormValue("s-site-" + n)
-		if v == "" || !slices.Contains(socialSites, site) {
+		raw := strings.TrimSpace(r.FormValue("s-value-" + n))
+		if raw == "" {
 			continue
 		}
 		who := r.FormValue("s-who-" + n)
 		if who != seeMembers && who != seeMe {
 			who = seeEveryone
 		}
-		p.Socials = append(p.Socials, social{site, v, who})
+		link, site, err := socialLink(raw)
+		if err != nil {
+			errs["s-"+strconv.Itoa(len(p.Socials))] = err.Error()
+			link = raw
+		}
+		p.Socials = append(p.Socials, social{site, link, who})
 	}
 	feed := strings.TrimSpace(r.FormValue("feed"))
 	if feed != "" && !strings.Contains(feed, "://") {

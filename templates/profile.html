@@ -51,14 +51,11 @@
   {{field .Feed}}
 
   <fieldset>
-    <legend>socials</legend>
+    <legend>links</legend>
     {{- range $i, $s := .Socials}}
-    <div class="social-row">
-      {{field $s.Site}}{{field $s.Value}}
-      {{template "who" $s.Who}}
-    </div>
+    <div class="with-who">{{field $s.Value}}{{template "who" $s.Who}}</div>
     {{- end}}
-    <p class="k-hint">Fill the empty row to add one; empty a row to remove it.</p>
+    <p class="k-hint">Paste any link: it shows by its site's name, like github. Fill the empty row to add one; empty a row to remove it.</p>
   </fieldset>
   <div class="k-submit"><button class="k-cmd k-primary">save-profile</button></div>
 </form>

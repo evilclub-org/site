@@ -10,7 +10,7 @@
     <dl class="whoami-facts">
       <dt>member</dt><dd>since {{.Joined.Format "January 2006"}}{{if eq .Role "admin"}} · {{chip "admin"}}{{end}}</dd>
       {{with .P.Website}}<dt>site</dt><dd><a href="https://{{.}}" rel="me noopener">{{.}}</a>{{if $.Data.P.Ring}} <span class="k-dim">· in the ring</span>{{end}}</dd>{{end}}
-      {{with .P.Socials}}<dt>links</dt><dd>{{range $i, $s := .}}{{if $i}} · {{end}}<span class="k-dim">{{$s.Site}}</span> {{$s.Value}}{{end}}</dd>{{end}}
+      {{with .P.Socials}}<dt>links</dt><dd>{{range $i, $s := .}}{{if $i}} · {{end}}{{with $s.Href}}<a href="{{.}}" rel="me noopener">{{$s.Site}}</a>{{else}}<span class="k-dim">{{$s.Site}}</span> {{$s.Value}}{{end}}{{end}}</dd>{{end}}
     </dl>
   </div>
 </section>

@@ -181,9 +181,17 @@ func (s *store) log(what string) {
 // ---- profiles
 
 type social struct {
-	Site  string `json:"site"`
-	Value string `json:"value"`
+	Site  string `json:"site"`  // the link's name: its domain's main word
+	Value string `json:"value"` // the link; older rows may hold a bare handle
 	Who   string `json:"who"`
+}
+
+// Href is the link to open, or "" for an older row that holds a bare handle.
+func (s social) Href() string {
+	if strings.HasPrefix(s.Value, "https://") || strings.HasPrefix(s.Value, "http://") {
+		return s.Value
+	}
+	return ""
 }
 
 type profile struct {
@@ -922,7 +930,7 @@ func (s *store) tx(fn func(*sql.Tx) error) error {
 // RuleText says when a quest counts as done.
 func (e event) RuleText() string { return quests[e.Rule] }
 
-// Dates is "12 Dec – 20 Dec", or what's known of it.
+// Dates is "12 Dec – 20 Dec 2026", "25 Nov 2026" for one day, or what's known of it.
 func (e event) Dates() string {
 	switch {
 	case e.Starts.IsZero() && e.Ends.IsZero():
@@ -931,6 +939,9 @@ func (e event) Dates() string {
 		return "from " + e.Starts.Format("2 Jan")
 	case e.Starts.IsZero():
 		return "until " + e.Ends.Format("2 Jan")
+	}
+	if e.Starts.Format("2006-01-02") == e.Ends.Format("2006-01-02") {
+		return e.Ends.Format("2 Jan 2006") // a one-day event
 	}
 	return e.Starts.Format("2 Jan") + " – " + e.Ends.Format("2 Jan 2006")
 }

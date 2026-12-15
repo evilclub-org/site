@@ -1,0 +1,17 @@
+{{define "main"}}
+{{with .Data}}
+<p class="k-prompt">hello</p>
+<h1>hello</h1>
+{{.Intro}}
+{{if .Errors}}<p class="k-err" role="alert">Nothing saved yet: fix the fields marked below.</p>{{end}}
+<form class="k-panel k-form" method="post" action="/hello">
+  {{field .Evil}}
+  {{field .Aspire}}
+  {{field .Comments}}
+  <input type="hidden" name="sticker" value="{{.Sticker}}" data-sticker>
+  <input type="hidden" name="next" value="{{.Next}}">
+  {{honeypot}}
+  <div class="k-submit"><button class="k-cmd k-primary">save</button> <a class="k-cmd" href="{{.Next}}">skip</a></div>
+</form>
+{{end}}
+{{end}}

@@ -1,6 +1,6 @@
 {{define "main"}}
 {{with .Data}}
-<p class="k-prompt">cat ~/become-evil</p>
+<p class="k-prompt">cat ~/hello</p>
 <div class="title-row">
   <h1>sign-ups <span class="k-dim">{{len .Rows}}</span></h1>
   <a class="k-btn" href="/admin/signups.csv" download>export csv</a>
@@ -32,6 +32,6 @@
   </tbody>
 </table>
 </div>
-<p class="k-dim k-small">Members answer at /become-evil after they join. Answers from the old sign-up form wait until their owner logs in, then move here. Emails are on the <a href="/admin/members">members</a> page.</p>
+<p class="k-dim k-small">Members answer three optional questions at /hello right after they pick a handle. Answers from the old sign-up form wait until their owner logs in, then move here. Emails are on the <a href="/admin/members">members</a> page.</p>
 {{end}}
 {{end}}

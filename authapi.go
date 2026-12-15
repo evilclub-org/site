@@ -209,7 +209,7 @@ func (a *app) hookJoined(w http.ResponseWriter, r *http.Request) {
 		log.Printf("claim sign-up for @%s: %v", in.Handle, err)
 	}
 	if old != nil {
-		a.db.log("@" + in.Handle + " got their old become-evil answers back")
+		a.db.log("@" + in.Handle + " got their old sign-up answers back")
 	}
 	a.welcome(in.Handle, old)
 	w.WriteHeader(http.StatusNoContent)
@@ -227,7 +227,7 @@ func (a *app) welcome(handle string, old *answers) {
 	body := a.textOr("welcome", handle)
 	body = strings.ReplaceAll(body, "{first}", first)
 	go func() {
-		if _, err := a.auth.send([]string{handle}, subject, body, "/become-evil"); err != nil {
+		if _, err := a.auth.send([]string{handle}, subject, body, "/hello"); err != nil {
 			log.Printf("welcome @%s: %v", handle, err)
 		}
 	}()

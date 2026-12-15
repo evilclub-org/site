@@ -28,7 +28,7 @@ var settingList = []setting{
 	{Key: "STICKERS_IN_BOX", Help: "stickers left to hand out; each hand-out takes one", Default: "0", Check: checkCount},
 	{Key: "STICKERS_WARN", Help: "below this, admins get a nudge to order more", Default: "10", Check: checkCount},
 	{Key: "WELCOME_EMAIL", Help: "send the welcome email when someone joins: on or off", Default: "on", Check: checkOnOff},
-	{Key: "MEETING_DAYS", Help: "become-evil's days to rank, as key=label, comma-separated",
+	{Key: "MEETING_DAYS", Help: "labels for the meeting days old sign-ups ranked, as key=label, comma-separated",
 		Default: "wed-18=Wednesday 6 PM, thu-13=Thursday 1 PM, fri-18=Friday 6 PM", Check: checkDays},
 }
 

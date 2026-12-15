@@ -5,7 +5,6 @@ import (
 	"html/template"
 	"net/http"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -29,8 +28,7 @@ var textList = []textDef{
 			"Every so often we run a themed event. The next one is below."},
 	{"home_note", "homepage note", "a dim line under the homepage text, for news; empty hides it", ""},
 	{"contact", "contact line", "the line at the bottom of the homepage", "[axolotl@evilclub.org](mailto:axolotl@evilclub.org)"},
-	{"become", "become-evil intro", "above the questions", "A few questions, so we can plan meetings around you. You can change your answers later."},
-	{"become_done", "become-evil thanks", "after someone answers", "You're evil now. We'll email you the time and place of the first meeting."},
+	{"become", "hello intro", "above the three questions after someone picks a handle; @you is their handle", "Nice to meet you, @you. Three quick questions, all optional: they help us plan what the club does."},
 	{"login", "login note", "the line under the login form", "New here? Same form: your account is made the first time you log in."},
 	{"welcome_subject", "welcome email subject", "", "you're evil now, @you"},
 	{"welcome", "welcome email", "sent after someone picks a handle; {first} is their first name if we know it",
@@ -101,7 +99,6 @@ func prose(s string) template.HTML {
 type homeData struct {
 	Intro, Note, Contact template.HTML
 	Next                 *event
-	Answered             bool
 }
 
 func (a *app) home(w http.ResponseWriter, r *http.Request) {
@@ -124,25 +121,18 @@ func (a *app) home(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if me.LoggedIn() {
-		if p, _ := a.db.findProfile(me.Handle); p != nil && p.Answers != nil {
-			d.Answered = true
-		}
-	}
 	p := ui.Page{Refresh: true, Data: d}
 	p.Fx.Text = true // the text types itself out, and connect scrambles, as on the old site
 	a.render(w, r, "home", p)
 }
 
-// ---- become-evil: the questions, once you have an account
+// ---- hello: three optional questions, right after someone picks a handle
 
-type becomeData struct {
-	Intro, Thanks    template.HTML
-	First, Last      ui.Field
-	Days, Evil       ui.Field
+type helloData struct {
+	Intro            template.HTML
+	Evil             ui.Field
 	Aspire, Comments ui.Field
-	Sticker          string
-	Done             bool
+	Sticker, Next    string
 	Errors           bool
 }
 
@@ -154,7 +144,15 @@ var evilLevels = []string{
 	"i open source everything",
 }
 
-func (a *app) becomePage(w http.ResponseWriter, r *http.Request, me evil.User) {
+// localPath keeps a ?next= on this site, or gives def.
+func localPath(next, def string) string {
+	if next == "" || next[0] != '/' || strings.HasPrefix(next, "//") || strings.ContainsAny(next, "\\\r\n") {
+		return def
+	}
+	return next
+}
+
+func (a *app) helloPage(w http.ResponseWriter, r *http.Request, me evil.User) {
 	p, err := a.db.profile(me.Handle)
 	if err != nil {
 		a.fail(w, r, err)
@@ -162,88 +160,29 @@ func (a *app) becomePage(w http.ResponseWriter, r *http.Request, me evil.User) {
 	}
 	ans := p.Answers
 	if ans == nil {
-		first, last, _ := strings.Cut(p.Name, " ")
-		ans = &answers{First: first, Last: last, Evilness: 3}
+		ans = &answers{Evilness: 3}
 	}
-	a.becomeForm(w, r, me, ans, map[string]string{}, r.URL.Query().Has("done"))
+	a.helloForm(w, r, me, ans, map[string]string{})
 }
 
-func (a *app) becomeForm(w http.ResponseWriter, r *http.Request, me evil.User, ans *answers, errs map[string]string, done bool) {
-	days := parseDays(a.set.get("MEETING_DAYS"))
-	order := ans.Days
-	for _, d := range days { // days added since they answered go last
-		if !slices.Contains(order, d.Key) {
-			order = append(order, d.Key)
-		}
-	}
-	var opts []ui.Option
-	for _, k := range order {
-		for _, d := range days {
-			if d.Key == k {
-				opts = append(opts, ui.Option{Value: d.Key, Text: d.Label})
-			}
-		}
-	}
-	d := becomeData{
+func (a *app) helloForm(w http.ResponseWriter, r *http.Request, me evil.User, ans *answers, errs map[string]string) {
+	d := helloData{
 		Intro:   prose(a.textOr("become", me.Handle)),
-		Thanks:  prose(a.textOr("become_done", me.Handle)),
-		Done:    done,
 		Errors:  len(errs) > 0,
 		Sticker: ans.Sticker,
-		First:   ui.Field{Name: "first", Label: "first name", Value: ans.First, Autocomplete: "given-name", Required: true, Err: errs["first"]},
-		Last:    ui.Field{Name: "last", Label: "last name", Value: ans.Last, Autocomplete: "family-name", Err: errs["last"], Hint: "optional"},
-		Days:    ui.Field{Name: "day", Label: "which days suit you, best first?", Type: "rank", Options: opts},
+		Next:    localPath(r.FormValue("next"), "/events"),
 		Evil: ui.Field{Name: "evilness", Label: "how evil are you?", Type: "range", Min: 1, Max: len(evilLevels),
 			Value: strconv.Itoa(max(1, min(ans.Evilness, len(evilLevels)))), Labels: evilLevels},
-		Aspire:   ui.Field{Name: "aspire", Label: "what do you want to make?", Type: "textarea", Rows: 3, Value: ans.Aspire, Hint: "optional", Err: errs["aspire"]},
-		Comments: ui.Field{Name: "comments", Label: "anything for us?", Type: "textarea", Rows: 3, Value: ans.Comments, Hint: "optional: ideas, wishes, complaints", Err: errs["comments"]},
+		Aspire:   ui.Field{Name: "aspire", Label: "what do you want to make?", Type: "textarea", Rows: 3, Value: ans.Aspire, Err: errs["aspire"]},
+		Comments: ui.Field{Name: "comments", Label: "anything for us?", Type: "textarea", Rows: 3, Value: ans.Comments, Hint: "ideas, wishes, complaints", Err: errs["comments"]},
 	}
-	a.render(w, r, "become", ui.Page{Title: "become evil", Path: "~/become-evil", Width: "narrow", Side: meSide, Current: "become-evil", Data: d})
+	a.render(w, r, "hello", ui.Page{Title: "hello", Path: "~/hello", Width: "narrow", Data: d})
 }
 
-func (a *app) becomeSave(w http.ResponseWriter, r *http.Request, me evil.User) {
+func (a *app) helloSave(w http.ResponseWriter, r *http.Request, me evil.User) {
+	next := localPath(r.FormValue("next"), "/events")
 	if ui.Bot(r) {
-		a.back(w, r, "/become-evil?done")
-		return
-	}
-	ans := &answers{
-		First:    clip(r.FormValue("first"), 50),
-		Last:     clip(r.FormValue("last"), 50),
-		Aspire:   strings.TrimSpace(r.FormValue("aspire")),
-		Comments: strings.TrimSpace(r.FormValue("comments")),
-		Sticker:  r.FormValue("sticker"),
-	}
-	if !regexp.MustCompile(`^\d{4}$`).MatchString(ans.Sticker) {
-		ans.Sticker = ""
-	}
-	ans.Evilness, _ = strconv.Atoi(r.FormValue("evilness"))
-	ans.Evilness = max(1, min(ans.Evilness, len(evilLevels)))
-	known := map[string]bool{}
-	for _, d := range parseDays(a.set.get("MEETING_DAYS")) {
-		known[d.Key] = true
-	}
-	for _, k := range r.Form["day"] {
-		if known[k] && !slices.Contains(ans.Days, k) {
-			ans.Days = append(ans.Days, k)
-		}
-	}
-	if ui.Moved(r, "day") { // the ↑/↓ buttons without JavaScript: move, and show the form again
-		ans.Days = ui.Move(ans.Days, r.FormValue("day-move"))
-		a.becomeForm(w, r, me, ans, map[string]string{}, false)
-		return
-	}
-	errs := map[string]string{}
-	if ans.First == "" {
-		errs["first"] = "What should we call you?"
-	}
-	if len(ans.Aspire) > 1000 {
-		errs["aspire"] = "1000 characters at most."
-	}
-	if len(ans.Comments) > 1000 {
-		errs["comments"] = "1000 characters at most."
-	}
-	if len(errs) > 0 {
-		a.becomeForm(w, r, me, ans, errs, false)
+		a.back(w, r, next)
 		return
 	}
 	p, err := a.db.profile(me.Handle)
@@ -252,18 +191,37 @@ func (a *app) becomeSave(w http.ResponseWriter, r *http.Request, me evil.User) {
 		return
 	}
 	first := p.Answers == nil
+	ans := &answers{}
+	if p.Answers != nil {
+		*ans = *p.Answers // name and meeting days from an old sign-up stay
+	}
+	ans.Aspire = strings.TrimSpace(r.FormValue("aspire"))
+	ans.Comments = strings.TrimSpace(r.FormValue("comments"))
+	if st := r.FormValue("sticker"); regexp.MustCompile(`^\d{4}$`).MatchString(st) {
+		ans.Sticker = st
+	}
+	ans.Evilness, _ = strconv.Atoi(r.FormValue("evilness"))
+	ans.Evilness = max(1, min(ans.Evilness, len(evilLevels)))
+	errs := map[string]string{}
+	if len(ans.Aspire) > 1000 {
+		errs["aspire"] = "1000 characters at most."
+	}
+	if len(ans.Comments) > 1000 {
+		errs["comments"] = "1000 characters at most."
+	}
+	if len(errs) > 0 {
+		a.helloForm(w, r, me, ans, errs)
+		return
+	}
 	if err := a.db.saveAnswers(me.Handle, ans); err != nil {
 		a.fail(w, r, err)
 		return
 	}
-	if p.Name == "" {
-		p.Name = strings.TrimSpace(ans.First + " " + ans.Last)
-		a.db.saveProfile(p)
-	}
 	if first {
-		a.logAs(me, "answered become-evil")
+		a.logAs(me, "answered the hello questions")
 	}
-	a.back(w, r, "/become-evil?done")
+	a.undo.did(me.Handle, "saved your answers, thanks", nil)
+	a.back(w, r, next)
 }
 
 // ---- admin: site text

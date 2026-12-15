@@ -7,7 +7,7 @@
   <div class="k-row ev-row">
     <span class="ev-chip">{{chip .State (or (and .Joined "joined") .State)}}</span>
     <span class="ev-when k-dim">{{.Dates}}</span>
-    <span class="ev-what"><a href="{{.Path}}">{{.Name}}</a>{{with .Title}} <span class="k-dim">· {{.}}</span>{{end}}</span>
+    <span class="ev-what"><a href="{{.Path}}">{{.Name}}</a>{{if and .Title (ne .Title .Name)}} <span class="k-dim">· {{.Title}}</span>{{end}}</span>
     <span class="ev-act">{{template "join" .}}</span>
   </div>
 {{- else}}

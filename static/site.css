@@ -58,9 +58,6 @@ h1 + .k-prompt, .k-prompt:first-child { margin-top: 0; }
 .with-who { position: relative; }
 .with-who .who { position: absolute; top: 0; right: 0; }
 .who { font: inherit; font-size: 12px; color: var(--dim); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
-.social-row { display: grid; grid-template-columns: 9rem minmax(0, 1fr) auto; gap: 0 12px; align-items: start; }
-.social-row .who { margin-top: 30px; }
-@media (max-width: 520px) { .social-row { grid-template-columns: minmax(0, 1fr); } .social-row .who { margin: -8px 0 16px; justify-self: start; } }
 
 /* admin */
 .manual { gap: 8px 12px; flex-wrap: wrap; padding-left: 2rem; }

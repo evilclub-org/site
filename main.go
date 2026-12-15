@@ -126,8 +126,9 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /sitemap.xml", a.sitemap)
 
 	// members
-	mux.HandleFunc("GET /become-evil", a.member(a.becomePage))
-	mux.HandleFunc("POST /become-evil", a.member(a.becomeSave))
+	mux.HandleFunc("GET /hello", a.member(a.helloPage))
+	mux.HandleFunc("POST /hello", a.member(a.helloSave))
+	mux.HandleFunc("GET /become-evil", func(w http.ResponseWriter, r *http.Request) { a.back(w, r, "/hello") }) // old welcome emails
 	mux.HandleFunc("POST /join/{name}", a.member(a.joinEvent))
 	mux.HandleFunc("POST /join/{name}/leave", a.member(a.leaveEvent))
 	mux.HandleFunc("GET /me/profile", a.member(a.profilePage))
