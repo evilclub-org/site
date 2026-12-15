@@ -455,3 +455,46 @@ func TestRing(t *testing.T) {
 func regexpFind(s, re string) string { return regexp.MustCompile(re).FindString(s) }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// Events learn who owns an email hash only for hashes they send, with their own key, and
+// a placing sent twice is kept once.
+func TestClaimsAndRepeats(t *testing.T) {
+	ta := newTestApp(t)
+	key := regexpFind(ta.as("boss", "POST", "/admin/events", url.Values{"name": {"input"}, "kind": {"event"}, "starts": {"2025-10-16"}, "ends": {"2025-11-15"}}).Body.String(), `ev_[a-z0-9]+`)
+	hash := emailHash("nyx@example.com")
+	r := httptest.NewRequest("POST", "/_site/joined", strings.NewReader(`{"handle":"nyx","email_hash":"`+hash+`"}`))
+	r.Header.Set("X-Evil-Key", "k3y")
+	ta.h.ServeHTTP(httptest.NewRecorder(), r)
+
+	post := func(path, k, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		r.Header.Set("X-Event-Key", k)
+		w := httptest.NewRecorder()
+		ta.h.ServeHTTP(w, r)
+		return w
+	}
+	other := emailHash("someone@example.com")
+	if w := post("/_site/claims", "ev_wrong", `{"hashes":["`+hash+`"]}`); w.Code != http.StatusForbidden {
+		t.Errorf("wrong key = %d", w.Code)
+	}
+	w := post("/_site/claims", key, `{"hashes":["`+hash+`","`+other+`"]}`)
+	if got := strings.TrimSpace(w.Body.String()); got != `{"`+hash+`":"nyx"}` {
+		t.Errorf("claims = %s", got)
+	}
+	if w := post("/_site/claims", key, `{"hashes":[]}`); strings.TrimSpace(w.Body.String()) != "{}" {
+		t.Errorf("nothing asked = %s", w.Body)
+	}
+	for range 2 {
+		post("/_site/report", key, `{"placings":[{"handle":"nyx","title":"1st place","note":"input: knob"}]}`)
+	}
+	if rep, _ := ta.db.awards("handle = 'nyx'"); len(rep) != 1 {
+		t.Errorf("placings kept = %d, want 1", len(rep))
+	}
+	// a member who leaves is no one's owner any more
+	r = httptest.NewRequest("POST", "/_site/gone", strings.NewReader(`{"handle":"nyx"}`))
+	r.Header.Set("X-Evil-Key", "k3y")
+	ta.h.ServeHTTP(httptest.NewRecorder(), r)
+	if w := post("/_site/claims", key, `{"hashes":["`+hash+`"]}`); strings.TrimSpace(w.Body.String()) != "{}" {
+		t.Errorf("after leaving = %s", w.Body)
+	}
+}

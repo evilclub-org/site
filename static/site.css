@@ -74,3 +74,14 @@ h1 + .k-prompt, .k-prompt:first-child { margin-top: 0; }
 @media (hover: none) and (pointer: coarse) {
   .manual input, .settings input, .who { font-size: 16px; }
 }
+
+/* events and quests: one grid, so every row lines up; on phones the title gets its own line */
+.k-row.ev-row { display: grid; grid-template-columns: 8.5ch 21ch minmax(0, 1fr) auto; grid-template-areas: "chip when what act"; align-items: center; column-gap: 16px; row-gap: 6px; }
+.ev-chip { grid-area: chip; }
+.ev-when { grid-area: when; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-what { grid-area: what; min-width: 0; overflow-wrap: anywhere; }
+.ev-act { grid-area: act; justify-self: end; }
+.ev-act form { margin: 0; }
+@media (max-width: 640px) {
+  .k-row.ev-row { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "chip when when" "what what act"; column-gap: 12px; }
+}

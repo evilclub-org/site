@@ -11,10 +11,10 @@ Logins are [auth](https://github.com/evilclub-org/auth)'s. Like every app here, 
 ## Quick start
 
 ```bash
-DEMO=1 go run .    # http://localhost:8080, with sample members, events and awards
+DEMO=1 go run .    # http://localhost:8080, empty: no made-up data
 ```
 
-In demo mode there's no auth: `/login` lets you be anyone (`?demo-as=nyx` also works), nothing is emailed, and ntfy messages are only logged. On the server it runs from `infra/docker-compose.yml`, behind Caddy.
+In demo mode there's no auth: `/login` lets you be any handle, as a member or an admin, and that handle then counts as a member. Nothing is emailed, and ntfy messages are only logged. Nothing is made up: events, profiles and awards are whatever you add. On the server it runs from `infra/docker-compose.yml`, behind Caddy.
 
 ## Pages
 
@@ -55,14 +55,14 @@ Only in `.env` (they're needed before the settings page exists):
 | `AUTH_URL` | `http://auth:8080` | where auth listens |
 | `DATA_DIR` | `data` (`/data` in Docker) | `site.db`, `settings.json`, pictures |
 | `PORT` | `8080` | |
-| `DEMO` | | `1` = sample data and no auth. Never on the server |
+| `DEMO` | | `1` = no auth and no email, for trying it locally. Never on the server |
 
 ## Talking to auth
 
 Over the internal network only; Caddy answers 404 for `/_site/*` and `/_auth/*` from outside. Every call carries `X-Evil-Key: INTERNAL_KEY`.
 
 - Site asks auth for the member list (handles and roles, never emails), auth's activity, and to email a list of handles. Auth looks up the addresses and sends.
-- Auth tells site when someone joins (`/_site/joined`, with a SHA-256 of their email so old sign-up answers can follow them), logs in (`/_site/login`), or is deleted (`/_site/gone`: their profile, picture, answers, joins, entries, awards and posts go too).
+- Auth tells site when someone joins (`/_site/joined`, with a SHA-256 of their email so old sign-up answers and old event entries can follow them), logs in (`/_site/login`), or is deleted (`/_site/gone`: their profile, picture, answers, joins, entries, awards and posts go too).
 - Auth shows site's login note (`/_site/text/login`).
 
 ## Events
@@ -79,12 +79,21 @@ Titles are cut to 80 characters, notes to 40, and only `/…` or `https://` link
 When an event ends it reports placings with the key admin → events showed once when it was added (only a hash is stored; "new key" retires the old one):
 
 ```
-POST https://evilclub.org/_site/report   (from inside: http://site:8080/_site/report)
+POST http://site:8080/_site/report   (the internal network only; Caddy answers 404 from outside)
 X-Event-Key: ev_…
 {"placings": [{"handle": "nyx", "title": "1st place", "note": "chess bots"}]}
 ```
 
-Placings wait in admin → awards until an admin confirms them.
+Placings wait in admin → awards until an admin confirms them. An event may send the same list again; repeats are ignored.
+
+An event with entries from before the club had accounts (input) keeps a hash of each maker's email, the same one auth sends site when someone joins. It asks who those are now:
+
+```
+POST http://site:8080/_site/claims   X-Event-Key: ev_…
+{"hashes": ["<sha256 of the email>", …]}  →  {"<hash>": "nyx"}
+```
+
+Site answers only for hashes the event sends, so an event never learns about anyone it didn't already have.
 
 ## Notifications
 

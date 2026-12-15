@@ -91,9 +91,6 @@ func newApp(dir string) (*app, error) {
 			log.Printf("demo ntfy to a %d-char topic: %s", len(topic), title)
 			return nil
 		}
-		if err := seedDemo(a); err != nil {
-			return nil, err
-		}
 	case a.key == "":
 		return nil, errors.New("INTERNAL_KEY is not set: site needs it to ask auth about members (DEMO=1 to try it without)")
 	default:
@@ -175,6 +172,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /_site/login", a.internal(a.hookLogin))
 	mux.HandleFunc("POST /_site/gone", a.internal(a.hookGone))
 	mux.HandleFunc("GET /_site/text/{key}", a.internal(a.hookText))
+	mux.HandleFunc("POST /_site/claims", a.eventClaims)
 	mux.HandleFunc("POST /_site/report", a.eventReport)
 
 	var h http.Handler = mux
@@ -229,6 +227,11 @@ func (a *app) admin(h handler) http.HandlerFunc {
 
 // render draws a page; a member's own pages get the undo status from their last action.
 func (a *app) render(w http.ResponseWriter, r *http.Request, name string, p ui.Page) {
+	// Like the old site: stars, fire and the axolotl everywhere but admin, where they'd
+	// only get in the way of work.
+	if !strings.HasPrefix(r.URL.Path, "/admin") {
+		p.Fx.Stars, p.Fx.Fire, p.Fx.Axolotl, p.Fx.Sound, p.Fx.Eggs = true, true, true, true, true
+	}
 	if p.Status == nil {
 		if me := evil.UserFrom(r); me.LoggedIn() {
 			p.Status = a.undo.status(me.Handle)

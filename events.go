@@ -157,7 +157,7 @@ func (a *app) eventsForm(w http.ResponseWriter, r *http.Request, me evil.User, p
 			{Value: "quest", Text: "always open (quest), checked by site", Selected: kind == "quest"}}},
 		Starts:   ui.Field{Name: "starts", Label: "starts", Type: "date", Value: r.FormValue("starts"), Hint: "events only"},
 		Ends:     ui.Field{Name: "ends", Label: "ends", Type: "date", Value: r.FormValue("ends"), Hint: "events only; it stays online after"},
-		Orgs:     ui.Field{Name: "organizers", Label: "organizers", Value: r.FormValue("organizers"), Placeholder: "@nyx @moth"},
+		Orgs:     ui.Field{Name: "organizers", Label: "organizers", Value: r.FormValue("organizers"), Placeholder: "@handle @handle"},
 		Upstream: ui.Field{Name: "upstream", Label: "container", Value: r.FormValue("upstream"), Placeholder: "ev-<name>:8080", Hint: "events only; site pings it and asks for entries"},
 		Gives: ui.Field{Name: "gives", Label: "gives", Type: "select", Hint: "quests only", Options: []ui.Option{
 			{Value: "sticker", Text: "a sticker", Selected: r.FormValue("gives") != "badge"},

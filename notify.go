@@ -316,12 +316,12 @@ func (a *app) notifyForm(w http.ResponseWriter, r *http.Request, me evil.User, p
 		d.Lists = append(d.Lists, listRow{Name: name, Note: fmt.Sprintf("%d members, kept by hand", len(hs)), Handles: "@" + strings.Join(hs, " @")})
 	}
 	d.List = ui.Field{Name: "list", Label: "list", Type: "select", Options: listOpts}
-	d.Members = ui.Field{Name: "members", Label: "members", Value: r.FormValue("members"), Placeholder: "@nyx @moth", Hint: "they always get it, even if they muted club news"}
+	d.Members = ui.Field{Name: "members", Label: "members", Value: r.FormValue("members"), Placeholder: "@handle @handle", Hint: "they always get it, even if they muted club news"}
 	d.Title = ui.Field{Name: "title", Label: "title", Value: r.FormValue("title"), Placeholder: "chess bots are due friday", Required: true}
 	d.Body = ui.Field{Name: "body", Label: "message", Type: "textarea", Rows: 4, Value: r.FormValue("body"), Placeholder: "one or two lines; phones cut the rest"}
 	d.Link = ui.Field{Name: "link", Label: "link, opens on tap", Value: r.FormValue("link"), Placeholder: "/events/chess/"}
 	d.NewList = ui.Field{Name: "name", Label: "list name", Placeholder: "organizers"}
-	d.NewHandles = ui.Field{Name: "handles", Label: "members", Placeholder: "@nyx @moth", Hint: "save an empty list to delete it"}
+	d.NewHandles = ui.Field{Name: "handles", Label: "members", Placeholder: "@handle @handle", Hint: "save an empty list to delete it"}
 	a.render(w, r, "admin_notify", ui.Page{Title: "notify · admin", Path: "~/admin/notify", Side: a.adminSide(), Current: "notify", Width: "wide", Data: d})
 }
 

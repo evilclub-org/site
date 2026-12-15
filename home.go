@@ -118,7 +118,7 @@ func (a *app) home(w http.ResponseWriter, r *http.Request) {
 			d.Answered = true
 		}
 	}
-	a.render(w, r, "home", ui.Page{Refresh: true, Fx: ui.Fx{Stars: true, Axolotl: true, Eggs: true}, Data: d})
+	a.render(w, r, "home", ui.Page{Refresh: true, Data: d})
 }
 
 // ---- become-evil: the questions, once you have an account
@@ -185,7 +185,7 @@ func (a *app) becomeForm(w http.ResponseWriter, r *http.Request, me evil.User, a
 		Aspire:   ui.Field{Name: "aspire", Label: "what do you want to make?", Type: "textarea", Rows: 3, Value: ans.Aspire, Hint: "optional", Err: errs["aspire"]},
 		Comments: ui.Field{Name: "comments", Label: "anything for us?", Type: "textarea", Rows: 3, Value: ans.Comments, Hint: "optional: ideas, wishes, complaints", Err: errs["comments"]},
 	}
-	a.render(w, r, "become", ui.Page{Title: "become evil", Path: "~/become-evil", Width: "narrow", Side: meSide, Current: "become-evil", Fx: ui.Fx{Eggs: true}, Data: d})
+	a.render(w, r, "become", ui.Page{Title: "become evil", Path: "~/become-evil", Width: "narrow", Side: meSide, Current: "become-evil", Data: d})
 }
 
 func (a *app) becomeSave(w http.ResponseWriter, r *http.Request, me evil.User) {

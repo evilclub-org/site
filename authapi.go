@@ -112,16 +112,20 @@ type demoAuth struct {
 	list []authMember
 }
 
-func newDemoAuth() *demoAuth {
+// newDemoAuth starts with nobody: a member exists once someone logs in as them.
+func newDemoAuth() *demoAuth { return &demoAuth{list: []authMember{}} }
+
+func (d *demoAuth) add(handle, role string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	now := time.Now()
-	day := 24 * time.Hour
-	return &demoAuth{list: []authMember{
-		{"axo", "admin", now.Add(-400 * day), now},
-		{"nyx", "member", now.Add(-200 * day), now.Add(-2 * time.Hour)},
-		{"moth", "member", now.Add(-90 * day), now.Add(-3 * day)},
-		{"pixel", "member", now.Add(-20 * day), now.Add(-day)},
-		{"tern", "member", now.Add(-2 * day), now.Add(-day)},
-	}}
+	for i, m := range d.list {
+		if m.Handle == handle {
+			d.list[i].Role, d.list[i].Seen = role, now
+			return
+		}
+	}
+	d.list = append(d.list, authMember{handle, role, now, now})
 }
 
 func (d *demoAuth) members() ([]authMember, error) {
@@ -131,7 +135,7 @@ func (d *demoAuth) members() ([]authMember, error) {
 }
 
 func (d *demoAuth) activity(int) ([]logEntry, error) {
-	return []logEntry{{time.Now().Add(-time.Hour), "@nyx logged in on Firefox on Linux"}, {time.Now().Add(-26 * time.Hour), "@tern joined"}}, nil
+	return []logEntry{}, nil
 }
 
 func (d *demoAuth) send(handles []string, subject, _, _ string) (sendResult, error) {
@@ -196,6 +200,9 @@ func (a *app) hookJoined(w http.ResponseWriter, r *http.Request) {
 	if _, err := a.db.profile(in.Handle); err != nil {
 		a.fail(w, r, err)
 		return
+	}
+	if err := a.db.own(in.EmailHash, in.Handle); err != nil {
+		log.Printf("owner for @%s: %v", in.Handle, err)
 	}
 	old, err := a.db.claimSignup(in.Handle, in.EmailHash)
 	if err != nil {
@@ -273,14 +280,8 @@ func keyHash(key string) string {
 //
 //	POST /_site/report  X-Event-Key: …  {"placings": [{"handle": "nyx", "title": "1st place", "note": "bot: minimax"}]}
 func (a *app) eventReport(w http.ResponseWriter, r *http.Request) {
-	key := r.Header.Get("X-Event-Key")
-	if key == "" {
-		http.Error(w, "no", http.StatusForbidden)
-		return
-	}
-	name, err := a.db.eventByKey(keyHash(key))
-	if err != nil || name == "" {
-		http.Error(w, "no", http.StatusForbidden)
+	name := a.eventFrom(w, r)
+	if name == "" {
 		return
 	}
 	var in struct {
@@ -298,7 +299,7 @@ func (a *app) eventReport(w http.ResponseWriter, r *http.Request) {
 	for _, p := range in.Placings {
 		u, ok := members[strings.ToLower(strings.TrimPrefix(p.Handle, "@"))]
 		title := clip(p.Title, 40)
-		if !ok || title == "" || n >= 50 {
+		if !ok || title == "" || n >= 50 || a.db.hasAward(u.Handle, name, title) {
 			continue
 		}
 		if _, err := a.db.addAward(award{Handle: u.Handle, Title: title, Event: name, Note: clip(p.Note, 120), State: "reported"}); err != nil {
@@ -312,6 +313,46 @@ func (a *app) eventReport(w http.ResponseWriter, r *http.Request) {
 		a.alert("placings to check", fmt.Sprintf("%s reported %d placings", name, n), "/admin/awards")
 	}
 	writeJSON(w, map[string]int{"taken": n})
+}
+
+// eventFrom is the event whose EVENT_KEY came with the request, or "" (and a 403 sent).
+func (a *app) eventFrom(w http.ResponseWriter, r *http.Request) string {
+	key := r.Header.Get("X-Event-Key")
+	name := ""
+	if key != "" {
+		name, _ = a.db.eventByKey(keyHash(key))
+	}
+	if name == "" {
+		http.Error(w, "no", http.StatusForbidden)
+	}
+	return name
+}
+
+// eventClaims tells an event which of the email hashes it holds belong to members now, so
+// entries from before the club had accounts (input) can show their owner. It answers only
+// for hashes the event sends; it never lists anyone.
+//
+//	POST /_site/claims  X-Event-Key: …  {"hashes": ["<sha256 of the email>", …]} → {"<hash>": "nyx"}
+func (a *app) eventClaims(w http.ResponseWriter, r *http.Request) {
+	if a.eventFrom(w, r) == "" {
+		return
+	}
+	var in struct {
+		Hashes []string `json:"hashes"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if len(in.Hashes) > 2000 {
+		http.Error(w, "at most 2000 at once", http.StatusRequestEntityTooLarge)
+		return
+	}
+	out, err := a.db.owners(in.Hashes)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	writeJSON(w, out)
 }
 
 func clip(s string, n int) string {

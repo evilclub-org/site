@@ -41,6 +41,10 @@ CREATE TABLE IF NOT EXISTS profiles (
   answered   INTEGER,
   joined     INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS owners (    -- who an email hash belongs to, so events can match old entries
+  email_hash TEXT PRIMARY KEY,
+  handle     TEXT NOT NULL COLLATE NOCASE
+);
 CREATE TABLE IF NOT EXISTS signups (   -- old become-evil answers, waiting for their owner
   email_hash TEXT PRIMARY KEY,
   answers    TEXT NOT NULL,
@@ -882,6 +886,7 @@ func (s *store) forget(handle string) error {
 		for _, q := range []string{
 			`DELETE FROM profiles WHERE handle = ?`, `DELETE FROM joins WHERE handle = ?`, `DELETE FROM entries WHERE handle = ?`,
 			`DELETE FROM stickers WHERE handle = ?`, `DELETE FROM awards WHERE handle = ?`, `DELETE FROM posts WHERE handle = ?`,
+			`DELETE FROM owners WHERE handle = ?`,
 		} {
 			if _, err := tx.Exec(q, handle); err != nil {
 				return err
@@ -937,3 +942,37 @@ func (p *profile) Pic() string {
 }
 
 func (p *profile) Muting(key string) bool { return slices.Contains(p.Muted, key) }
+
+// own records that an email hash is this member's. A hash is 64 hex characters or nothing.
+func (s *store) own(hash, handle string) error {
+	if len(hash) != 64 {
+		return nil
+	}
+	_, err := s.db.Exec(`INSERT INTO owners (email_hash, handle) VALUES (?, ?)
+		ON CONFLICT (email_hash) DO UPDATE SET handle = excluded.handle`, hash, handle)
+	return err
+}
+
+// owners answers which of these hashes belong to a member: hash -> handle.
+func (s *store) owners(hashes []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, h := range hashes {
+		var handle string
+		err := s.db.QueryRow(`SELECT handle FROM owners WHERE email_hash = ?`, h).Scan(&handle)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out[h] = handle
+	}
+	return out, nil
+}
+
+// hasAward: an event already reported this placing (events may send the same list again).
+func (s *store) hasAward(handle, event, title string) bool {
+	var n int
+	s.db.QueryRow(`SELECT count(*) FROM awards WHERE handle = ? AND event = ? AND title = ?`, handle, event, title).Scan(&n)
+	return n > 0
+}
