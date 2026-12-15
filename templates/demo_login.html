@@ -1,0 +1,13 @@
+{{define "main"}}
+{{with .Data}}
+<p class="k-prompt">su</p>
+<h1>demo: be someone</h1>
+<p>In the demo there's no auth and no email. Pick who you are; it sticks until you pick again.</p>
+<div class="k-solo">
+{{- range .Who}}
+  <a class="k-cmd{{if eq . "axo"}} k-primary{{end}}" href="{{or $.Data.Next "/"}}?demo-as={{.}}">{{if eq . "stranger"}}stranger{{else}}@{{.}}{{end}}</a>
+{{- end}}
+</div>
+<p class="k-dim k-small">@axo is an admin. Everyone else is a member.</p>
+{{end}}
+{{end}}

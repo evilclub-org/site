@@ -1,0 +1,22 @@
+{{define "main"}}
+{{with .Data}}
+<div class="home-logo">{{logo}}</div>
+<div class="home-intro">{{.Intro}}</div>
+{{with .Next}}
+<a class="k-note home-next" href="{{.Path}}">
+  <span class="k-dim">next ›</span> <span class="k-accent">{{.Name}}</span>{{with .Title}}: {{.}}{{end}}
+  <span class="k-dim k-small home-next-path">{{.Path}}</span>
+</a>
+{{end}}
+<div class="k-solo">
+{{- if not $.User.LoggedIn}}
+  <a class="k-cmd k-primary" href="/login?next=/become-evil">become-evil</a>
+{{- else if not .Answered}}
+  <a class="k-cmd k-primary" href="/become-evil">become-evil</a>
+{{- else}}
+  <a class="k-cmd" href="/events">ls events</a>
+{{- end}}
+</div>
+<div class="home-contact k-dim">{{.Contact}}</div>
+{{end}}
+{{end}}

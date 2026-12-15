@@ -1,0 +1,35 @@
+{{define "main"}}
+{{with .Data}}
+<p class="k-prompt">notify --how</p>
+<h1>notifications</h1>
+<form class="k-form" method="post" action="/me/notify" id="notify">
+  <div class="k-panel">
+    <div class="k-field k-field-check"><label><input type="checkbox" name="email" value="on"{{if .P.EmailOn}} checked{{end}}> email <span class="k-dim">to the address you log in with</span></label></div>
+    <div class="k-field k-field-check"><label><input type="checkbox" name="ntfy" value="on"{{if .P.NtfyOn}} checked{{end}}> phone, with the free <a href="https://ntfy.sh" rel="noopener">ntfy</a> app</label></div>
+    {{if and .P.NtfyOn .P.NtfyTopic}}
+    <p class="k-dim">Subscribe to your private topic in ntfy{{if ne .Server "https://ntfy.sh"}} on {{.Server}}{{end}}:</p>
+    {{copyline .P.NtfyTopic}}
+    <p class="k-hint">Anyone who knows the topic can read it, so keep it to yourself.</p>
+    {{else if .P.NtfyOn}}
+    <p class="k-hint">Save to get your private topic.</p>
+    {{end}}
+  </div>
+
+  <h2>notify --what</h2>
+  <div class="k-rows k-tight">
+  {{- range .Topics}}
+    <label class="k-row"><span class="k-grow">{{.Name}} <span class="k-dim k-small">{{.Note}}</span></span><input type="checkbox" name="t-{{.Key}}" value="on"{{if .On}} checked{{end}}></label>
+  {{- end}}
+  </div>
+  <p class="k-hint">Messages an admin writes to you directly always arrive. Leaving an event or quest stops its messages too.</p>
+  <div class="k-submit"><button class="k-cmd k-primary">save</button></div>
+</form>
+{{if and .P.NtfyOn .P.NtfyTopic}}
+<div class="k-actions">
+  <form method="post" action="/me/notify/test"><button class="k-btn">send a test</button></form>
+  <form method="post" action="/me/notify/topic"><button class="k-btn" data-confirm="really? the old topic stops">new topic</button></form>
+  {{if .Tested}}<span class="k-dim k-small">sent, check your phone</span>{{end}}
+</div>
+{{end}}
+{{end}}
+{{end}}

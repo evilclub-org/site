@@ -1,0 +1,17 @@
+{{define "main"}}
+{{with .Data}}
+<p class="k-prompt">tail -f ~/activity</p>
+<div class="title-row">
+  <h1>activity</h1>
+  <form method="get" action="/admin/activity" role="search" class="inline-find">{{field .Find}}</form>
+</div>
+<div class="k-rows k-tight">
+{{- range .List}}
+  <div class="k-row"><span class="k-dim k-w12" title="{{.At.Format "2006-01-02 15:04"}}">{{ago .At}}</span><span class="k-grow">{{.What}}</span></div>
+{{- else}}
+  <p class="k-empty">nothing matches.</p>
+{{- end}}
+</div>
+<p class="k-hint">Auth's side (logins, joins, bans) and site's (events, quests, awards, sends) together. Kept for 6 months.</p>
+{{end}}
+{{end}}

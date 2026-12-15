@@ -1,0 +1,457 @@
+package main
+
+import (
+	"image"
+	"image/color"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/evilclub-org/kit/evil"
+)
+
+// fakeAuth is auth as site sees it: members, and every email it was asked to send.
+type fakeAuth struct {
+	mu    sync.Mutex
+	list  []authMember
+	mails []string // "handle: subject"
+}
+
+func (f *fakeAuth) members() ([]authMember, error) { return f.list, nil }
+func (f *fakeAuth) activity(int) ([]logEntry, error) {
+	return []logEntry{{time.Now(), "@nyx logged in on Firefox"}}, nil
+}
+func (f *fakeAuth) send(handles []string, subject, _, _ string) (sendResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, h := range handles {
+		f.mails = append(f.mails, h+": "+subject)
+	}
+	return sendResult{Sent: len(handles), Failed: []string{}, Missing: []string{}}, nil
+}
+
+type testApp struct {
+	*app
+	fa    *fakeAuth
+	h     http.Handler
+	ntfys []string
+}
+
+func newTestApp(t *testing.T) *testApp {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("INTERNAL_KEY", "k3y")
+	t.Setenv("SITE_URL", "https://evilclub.test")
+	a, err := newApp(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.db.db.Close() })
+	now := time.Now()
+	fa := &fakeAuth{list: []authMember{
+		{"boss", "admin", now.AddDate(-1, 0, 0), now},
+		{"nyx", "member", now.AddDate(0, -2, 0), now},
+		{"moth", "member", now.AddDate(0, -1, 0), now},
+	}}
+	ta := &testApp{app: a, fa: fa}
+	a.auth = fa
+	a.ntfy = func(topic, title, _, _ string) error {
+		fa.mu.Lock()
+		defer fa.mu.Unlock()
+		ta.ntfys = append(ta.ntfys, title)
+		return nil
+	}
+	ta.h = a.routes()
+	return ta
+}
+
+// as makes a request as a member ("" for a stranger), the way Caddy would pass it on.
+func (ta *testApp) as(handle, method, path string, form url.Values) *httptest.ResponseRecorder {
+	var r *http.Request
+	if form != nil {
+		r = httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	} else {
+		r = httptest.NewRequest(method, path, nil)
+	}
+	if handle != "" {
+		r.Header.Set(evil.HeaderHandle, handle)
+		if handle == "boss" {
+			r.Header.Set(evil.HeaderRole, evil.RoleAdmin)
+		}
+	}
+	w := httptest.NewRecorder()
+	ta.h.ServeHTTP(w, r)
+	return w
+}
+
+func TestWhoMayDoWhat(t *testing.T) {
+	ta := newTestApp(t)
+	for _, c := range []struct {
+		who, method, path string
+		want              int
+	}{
+		{"", "GET", "/", 200},
+		{"", "GET", "/members/nyx", 200},
+		{"", "GET", "/become-evil", http.StatusSeeOther},
+		{"", "POST", "/join/x", http.StatusUnauthorized},
+		{"nyx", "GET", "/me/profile", 200},
+		{"nyx", "GET", "/admin", http.StatusForbidden},
+		{"nyx", "POST", "/admin/notify", http.StatusForbidden},
+		{"boss", "GET", "/admin", 200},
+		{"", "POST", "/_site/joined", http.StatusForbidden},
+		{"", "POST", "/_site/report", http.StatusForbidden},
+		{"", "GET", "/members/ghost", 404},
+	} {
+		if w := ta.as(c.who, c.method, c.path, url.Values{}); w.Code != c.want {
+			t.Errorf("%s %s as %q = %d, want %d", c.method, c.path, c.who, w.Code, c.want)
+		}
+	}
+	// a forged cross-site form is refused even for an admin
+	r := httptest.NewRequest("POST", "/admin/notify", nil)
+	r.Header.Set(evil.HeaderHandle, "boss")
+	r.Header.Set(evil.HeaderRole, evil.RoleAdmin)
+	r.Header.Set("Sec-Fetch-Site", "cross-site")
+	w := httptest.NewRecorder()
+	ta.h.ServeHTTP(w, r)
+	if w.Code != http.StatusForbidden {
+		t.Errorf("cross-site POST = %d", w.Code)
+	}
+}
+
+// Hidden fields stay hidden from who shouldn't see them, and the birth year from everyone.
+func TestProfileVisibility(t *testing.T) {
+	ta := newTestApp(t)
+	w := ta.as("nyx", "POST", "/me/profile", url.Values{"name": {"Nyx"}, "place": {"Delft"}, "who-place": {"me"},
+		"bio": {"chess bots"}, "who-bio": {"members"}, "birthday": {"07-31"}, "year": {"2001"},
+		"s-site-0": {"github"}, "s-value-0": {"nyxgh"}, "s-who-0": {"members"}})
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("save = %d: %s", w.Code, w.Body)
+	}
+	stranger := ta.as("", "GET", "/members/nyx", nil).Body.String()
+	member := ta.as("moth", "GET", "/members/nyx", nil).Body.String()
+	self := ta.as("nyx", "GET", "/members/nyx", nil).Body.String()
+	for _, c := range []struct {
+		page, text string
+		want       bool
+	}{
+		{stranger, "Nyx", true}, {stranger, "chess bots", false}, {stranger, "nyxgh", false}, {stranger, "Delft", false},
+		{member, "chess bots", true}, {member, "nyxgh", true}, {member, "Delft", false},
+		{self, "Delft", true}, {self, "2001", false},
+	} {
+		if strings.Contains(c.page, c.text) != c.want {
+			t.Errorf("%q shown = %v, want %v", c.text, !c.want, c.want)
+		}
+	}
+	// bad input saves nothing and says what's wrong
+	w = ta.as("nyx", "POST", "/me/profile", url.Values{"name": {"Changed"}, "birthday": {"13-40"}, "website": {"http://x.com"}})
+	if !strings.Contains(w.Body.String(), "Month and day") || !strings.Contains(w.Body.String(), "https only") {
+		t.Error("errors not shown")
+	}
+	if p, _ := ta.db.findProfile("nyx"); p.Name != "Nyx" {
+		t.Errorf("a bad form saved name %q", p.Name)
+	}
+}
+
+func TestBecomeEvil(t *testing.T) {
+	ta := newTestApp(t)
+	f := url.Values{"first": {"Nyx"}, "day": {"thu-13", "wed-18", "fri-18", "made-up"}, "evilness": {"9"}, "aspire": {"a bot"}, "sticker": {"0042"}}
+	if w := ta.as("nyx", "POST", "/become-evil", f); w.Code != http.StatusSeeOther {
+		t.Fatalf("answer = %d", w.Code)
+	}
+	p, _ := ta.db.findProfile("nyx")
+	if a := p.Answers; a == nil || strings.Join(a.Days, ",") != "thu-13,wed-18,fri-18" || a.Evilness != 5 || a.Sticker != "0042" || p.Name != "Nyx" {
+		t.Fatalf("answers = %+v, name %q", p.Answers, p.Name)
+	}
+	// the ↑ button without JavaScript moves a day and saves nothing
+	f.Set("first", "")
+	f.Set("day-move", "1:up")
+	w := ta.as("nyx", "POST", "/become-evil", f)
+	if w.Code != 200 || strings.Index(w.Body.String(), "Wednesday") > strings.Index(w.Body.String(), "Thursday") {
+		t.Error("move didn't reorder")
+	}
+	csv := ta.as("boss", "GET", "/admin/signups.csv", nil).Body.String()
+	if !strings.Contains(csv, "nyx,Nyx,") || !strings.Contains(csv, "Thursday 1 PM > Wednesday 6 PM") {
+		t.Errorf("csv = %s", csv)
+	}
+}
+
+// Old answers wait under the email's hash and move to the member when auth says they joined.
+func TestImportAndWelcome(t *testing.T) {
+	ta := newTestApp(t)
+	dir := t.TempDir()
+	file := filepath.Join(dir, "submissions.jsonl")
+	os.WriteFile(file, []byte(`{"id":"a1","created_at":"2026-11-20T10:00:00Z","first_name":"Moth","last_name":"Lamp","email":"Moth@Example.com ","date_of_birth":"2004-01-01","day_prefs":["fri-18","wed-18","thu-13"],"evilness":4,"aspire":"lamps"}
+not json
+{"id":"a2","created_at":"2026-11-21T10:00:00Z","first_name":"Other","email":"other@example.com","day_prefs":[],"evilness":1}
+`), 0o600)
+	path := ta.db.path()
+	ta.db.db.Close()
+	if err := importSignups(filepath.Dir(path), []string{file}); err != nil {
+		t.Fatal(err)
+	}
+	ta2 := reopen(t, ta, path)
+	if n, _ := ta2.db.unclaimed(); n != 2 {
+		t.Fatalf("waiting = %d", n)
+	}
+	r := httptest.NewRequest("POST", "/_site/joined", strings.NewReader(`{"handle":"moth","email_hash":"`+emailHash("moth@example.com")+`"}`))
+	r.Header.Set("X-Evil-Key", "k3y")
+	w := httptest.NewRecorder()
+	ta2.h.ServeHTTP(w, r)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("joined = %d", w.Code)
+	}
+	p, _ := ta2.db.findProfile("moth")
+	if p.Answers == nil || p.Answers.Aspire != "lamps" || p.Name != "Moth Lamp" {
+		t.Fatalf("profile = %+v", p)
+	}
+	if n, _ := ta2.db.unclaimed(); n != 1 {
+		t.Errorf("waiting after claim = %d", n)
+	}
+	time.Sleep(50 * time.Millisecond) // the welcome goes out in the background
+	ta2.fa.mu.Lock()
+	defer ta2.fa.mu.Unlock()
+	if len(ta2.fa.mails) != 1 || ta2.fa.mails[0] != "moth: you're evil now, @moth" {
+		t.Errorf("mails = %v", ta2.fa.mails)
+	}
+}
+
+func (s *store) path() string {
+	var file string
+	s.db.QueryRow(`SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&file)
+	return file
+}
+
+func reopen(t *testing.T, old *testApp, path string) *testApp {
+	db, err := openStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.app.db = db
+	old.h = old.app.routes()
+	t.Cleanup(func() { db.db.Close() })
+	return old
+}
+
+// A quest is done once: one sticker owed, one message, and handing it out takes one from the box.
+func TestQuestsAndStickers(t *testing.T) {
+	ta := newTestApp(t)
+	ta.db.addEvent(&event{Name: "show-up", Kind: "quest", Gives: "sticker", Rule: "manual"})
+	ta.set.update(map[string]string{"STICKERS_IN_BOX": "10", "STICKERS_WARN": "10", "NTFY_TOPIC": "admin-topic-123456"})
+	for i := 0; i < 2; i++ {
+		ta.as("boss", "POST", "/admin/quests/show-up/done", url.Values{"handle": {"@nyx"}})
+	}
+	owed, _ := ta.db.owed()
+	if len(owed) != 1 || owed[0].Handle != "nyx" {
+		t.Fatalf("owed = %+v", owed)
+	}
+	if mails := len(ta.fa.mails); mails != 1 {
+		t.Errorf("quest emails = %d", mails)
+	}
+	ta.as("boss", "POST", "/admin/stickers/1/give", url.Values{})
+	if n := ta.set.int("STICKERS_IN_BOX"); n != 9 {
+		t.Errorf("box = %d", n)
+	}
+	time.Sleep(50 * time.Millisecond)
+	ta.fa.mu.Lock()
+	if len(ta.ntfys) == 0 || !strings.Contains(ta.ntfys[len(ta.ntfys)-1], "stickers running low") {
+		t.Errorf("admin alerts = %v", ta.ntfys)
+	}
+	ta.fa.mu.Unlock()
+	// undo puts the sticker and the count back
+	page := ta.as("boss", "GET", "/admin/quests", nil).Body.String()
+	undo := regexpFind(page, `/undo/[A-Za-z0-9]+`)
+	ta.as("boss", "POST", undo, url.Values{})
+	if owed, _ := ta.db.owed(); len(owed) != 1 || ta.set.int("STICKERS_IN_BOX") != 10 {
+		t.Errorf("after undo: owed %d, box %d", len(owed), ta.set.int("STICKERS_IN_BOX"))
+	}
+}
+
+// Placings need the event's own key, and wait for an admin.
+func TestEventReports(t *testing.T) {
+	ta := newTestApp(t)
+	w := ta.as("boss", "POST", "/admin/events", url.Values{"name": {"chess"}, "kind": {"event"}, "starts": {"2026-12-01"}, "ends": {"2026-12-31"}})
+	key := regexpFind(w.Body.String(), `ev_[a-z0-9]+`)
+	if key == "" {
+		t.Fatal("no key shown")
+	}
+	report := func(k string) int {
+		r := httptest.NewRequest("POST", "/_site/report", strings.NewReader(`{"placings":[{"handle":"@nyx","title":"1st place"},{"handle":"ghost","title":"2nd"}]}`))
+		r.Header.Set("X-Event-Key", k)
+		w := httptest.NewRecorder()
+		ta.h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if c := report("ev_wrong"); c != http.StatusForbidden {
+		t.Errorf("wrong key = %d", c)
+	}
+	if c := report(key); c != 200 {
+		t.Fatalf("report = %d", c)
+	}
+	if strings.Contains(ta.as("", "GET", "/members/nyx", nil).Body.String(), "1st place") {
+		t.Error("an unconfirmed placing shows")
+	}
+	rep, _ := ta.db.awards("state = 'reported'")
+	if len(rep) != 1 {
+		t.Fatalf("reported = %+v (ghost must be skipped)", rep)
+	}
+	ta.as("boss", "POST", "/admin/awards/"+itoa(rep[0].ID)+"/confirm", url.Values{})
+	if !strings.Contains(ta.as("", "GET", "/members/nyx", nil).Body.String(), "1st place") {
+		t.Error("a confirmed placing doesn't show")
+	}
+	// a new key retires the old one
+	ta.as("boss", "POST", "/admin/events/chess/key", url.Values{})
+	if c := report(key); c != http.StatusForbidden {
+		t.Errorf("old key after a new one = %d", c)
+	}
+}
+
+// Sends wait 10 seconds, skip who muted the topic, and undo stops them.
+func TestNotify(t *testing.T) {
+	ta := newTestApp(t)
+	ta.as("moth", "POST", "/me/notify", url.Values{"email": {"on"}}) // mutes everything, news included
+	ta.as("boss", "POST", "/admin/notify", url.Values{"to": {"everyone"}, "title": {"hello"}})
+	ta.deliverDue()
+	if len(ta.fa.mails) != 0 {
+		t.Fatal("sent before the 10 seconds")
+	}
+	ta.db.now = func() time.Time { return time.Now().Add(11 * time.Second) }
+	ta.deliverDue()
+	if got := strings.Join(ta.fa.mails, "|"); got != "boss: hello|nyx: hello" {
+		t.Errorf("mails = %s", got)
+	}
+	ta.db.now = time.Now
+	ta.as("boss", "POST", "/admin/notify", url.Values{"to": {"members"}, "members": {"@moth"}, "title": {"direct"}})
+	undo := regexpFind(ta.as("boss", "GET", "/admin/notify", nil).Body.String(), `/undo/[A-Za-z0-9]+`)
+	ta.as("boss", "POST", undo, url.Values{})
+	ta.db.now = func() time.Time { return time.Now().Add(11 * time.Second) }
+	ta.deliverDue()
+	if len(ta.fa.mails) != 2 {
+		t.Errorf("an undone send went out: %v", ta.fa.mails)
+	}
+	if w := ta.as("boss", "POST", "/admin/notify", url.Values{"to": {"members"}, "members": {"@ghost"}, "title": {"x"}}); !strings.Contains(w.Body.String(), "no member @ghost") {
+		t.Error("unknown handle not reported")
+	}
+}
+
+func TestSettings(t *testing.T) {
+	ta := newTestApp(t)
+	t.Setenv("HEALTH_EVERY", "2m")
+	if v, src := ta.set.source("HEALTH_EVERY"); v != "2m" || src != ".env" {
+		t.Errorf("env = %s from %s", v, src)
+	}
+	w := ta.as("boss", "POST", "/admin/settings", url.Values{"HEALTH_EVERY": {"3m"}, "CHECK_EVERY": {"5s"}})
+	if !strings.Contains(w.Body.String(), "Nothing saved") || ta.set.get("HEALTH_EVERY") != "2m" {
+		t.Error("one bad value must save nothing")
+	}
+	ta.as("boss", "POST", "/admin/settings", url.Values{"HEALTH_EVERY": {"3m"}, "NTFY_TOPIC": {"secret-topic-0001"}})
+	if v, src := ta.set.source("HEALTH_EVERY"); v != "3m" || src != "app" {
+		t.Errorf("app = %s from %s", v, src)
+	}
+	if strings.Contains(ta.as("boss", "GET", "/admin/settings", nil).Body.String(), "secret-topic-0001") {
+		t.Error("a secret was sent to the page")
+	}
+	ta.as("boss", "POST", "/admin/settings", url.Values{"NTFY_TOPIC": {""}}) // empty keeps it
+	if ta.set.get("NTFY_TOPIC") != "secret-topic-0001" {
+		t.Error("an empty secret field cleared it")
+	}
+	ta.as("boss", "POST", "/admin/settings/HEALTH_EVERY/reset", url.Values{})
+	if v, _ := ta.set.source("HEALTH_EVERY"); v != "2m" {
+		t.Errorf("after reset = %s", v)
+	}
+}
+
+func TestProse(t *testing.T) {
+	got := string(prose("Hi {there} <b>x</b>\n\n[ok](/events) [mail](mailto:a@b.c) [no](javascript:alert(1)) [no](http://x.com)"))
+	for _, want := range []string{`<span class="k-accent">there</span>`, "&lt;b&gt;", `<a href="/events">ok</a>`, `<a href="mailto:a@b.c">mail</a>`, "[no](javascript:alert(1))", "[no](http://x.com)"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+}
+
+func TestFeeds(t *testing.T) {
+	base, _ := url.Parse("https://nyx.example/feed.xml")
+	rss := `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>nyx</title>
+<item><title>how my bot thinks</title><link>https://nyx.example/minimax</link><pubDate>Tue, 08 Dec 2026 10:00:00 +0000</pubDate></item>
+<item><title>no date</title><link>https://nyx.example/x</link></item>
+<item><title>sneaky</title><link>javascript:alert(1)</link><pubDate>Tue, 08 Dec 2026 10:00:00 +0000</pubDate></item>
+</channel></rss>`
+	posts, err := parseFeed([]byte(rss), base)
+	if err != nil || len(posts) != 1 || posts[0].Title != "how my bot thinks" {
+		t.Fatalf("rss = %+v, %v", posts, err)
+	}
+	atom := `<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>moth</title>
+<entry><title>lamps</title><link rel="alternate" href="/lamps"/><updated>2026-12-01T09:00:00Z</updated></entry>
+<entry><title>newer</title><link href="https://moth.example/new"/><published>2026-12-10T09:00:00+01:00</published></entry>
+</feed>`
+	posts, err = parseFeed([]byte(atom), base)
+	if err != nil || len(posts) != 2 || posts[0].Title != "newer" || posts[1].URL != "https://nyx.example/lamps" {
+		t.Fatalf("atom = %+v, %v", posts, err)
+	}
+	if _, err := parseFeed([]byte("<html><body>hi</body></html>"), base); err == nil {
+		t.Error("a web page passed as a feed")
+	}
+}
+
+// Member-given addresses never reach the club's own network.
+func TestOnlyPublicAddresses(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"93.184.216.34": true, "2606:4700::1111": true,
+		"127.0.0.1": false, "10.0.0.5": false, "172.18.0.3": false, "192.168.1.1": false, "169.254.169.254": false,
+		"100.64.1.1": false, "::1": false, "fd00::1": false, "0.0.0.0": false, "::ffff:127.0.0.1": false,
+	} {
+		if got := public(netip.MustParseAddr(addr)); got != want {
+			t.Errorf("public(%s) = %v", addr, got)
+		}
+	}
+	if _, _, err := fetchOutside(t.Context(), "http://127.0.0.1:1/", 100); err == nil {
+		t.Error("fetched a loopback address")
+	}
+}
+
+func TestSquareDown(t *testing.T) {
+	src := image.NewNRGBA(image.Rect(0, 0, 2000, 1000))
+	for y := 0; y < 1000; y++ {
+		for x := 0; x < 2000; x++ {
+			src.Set(x, y, color.NRGBA{200, 100, 50, 255})
+		}
+	}
+	out := squareDown(src, 512)
+	if b := out.Bounds(); b.Dx() != 512 || b.Dy() != 512 {
+		t.Fatalf("size = %v", b)
+	}
+	if c := color.NRGBAModel.Convert(out.At(100, 100)).(color.NRGBA); c != (color.NRGBA{200, 100, 50, 255}) {
+		t.Errorf("colour = %v", c)
+	}
+	small := squareDown(image.NewNRGBA(image.Rect(0, 0, 40, 60)), 512)
+	if small.Bounds().Dx() != 40 {
+		t.Errorf("small pictures aren't blown up: %v", small.Bounds())
+	}
+}
+
+func TestRing(t *testing.T) {
+	ta := newTestApp(t)
+	for _, h := range []string{"boss", "nyx", "moth"} {
+		ta.as(h, "POST", "/me/profile", url.Values{"website": {h + ".example"}, "ring": {"on"}})
+	}
+	ta.as("moth", "POST", "/me/profile", url.Values{"website": {"moth.example"}, "ring": {"on"}, "who-website": {"members"}}) // not public: out of the ring
+	for from, want := range map[string]string{"boss": "https://nyx.example", "nyx": "https://boss.example", "stranger": "https://boss.example"} {
+		if w := ta.as("", "GET", "/ring/"+from+"/next", nil); w.Header().Get("Location") != want {
+			t.Errorf("next from %s = %s", from, w.Header().Get("Location"))
+		}
+	}
+}
+
+func regexpFind(s, re string) string { return regexp.MustCompile(re).FindString(s) }
+
+func itoa(n int64) string { return strconv.FormatInt(n, 10) }

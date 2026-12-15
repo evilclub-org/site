@@ -1,0 +1,33 @@
+{{define "main"}}
+{{with .Data}}
+<p class="k-prompt">env</p>
+<h1>settings</h1>
+<p class="k-dim">Changes apply at once, no restart. A value comes from the first of: set here, .env, the default. Login and email settings are auth's, in .env.</p>
+{{with .Problem}}<p class="k-err" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/admin/settings" id="settings"></form>
+<div class="k-scroll">
+<table class="k-table settings">
+  <thead><tr><th>setting</th><th>value</th><th>from</th><th></th></tr></thead>
+  <tbody>
+  {{- range .Rows}}
+    <tr>
+      <td><label for="f-{{.Key}}">{{.Key}}</label><br><span class="k-dim k-small">{{.Help}}</span></td>
+      <td>
+        <input id="f-{{.Key}}" name="{{.Key}}" form="settings" type="{{if .Secret}}password{{else}}text{{end}}" value="{{.Field.Value}}"
+          placeholder="{{if .Field.Saved}}saved, type to replace{{else}}{{.Field.Placeholder}}{{end}}" autocomplete="off"{{if .Field.Err}} aria-invalid="true"{{end}}>
+        {{with .Field.Err}}<p class="k-err">{{.}}</p>{{end}}
+      </td>
+      <td>{{if eq .Source "app"}}{{chip "new" "set here"}}{{else}}<span class="k-dim">{{.Source}}</span>{{end}}</td>
+      <td class="k-end">{{if eq .Source "app"}}<form method="post" action="/admin/settings/{{.Key}}/reset"><button class="k-btn">reset</button></form>{{end}}</td>
+    </tr>
+  {{- end}}
+  </tbody>
+</table>
+</div>
+<div class="k-actions">
+  <button class="k-cmd k-primary" form="settings">save-all</button>
+  <form method="post" action="/admin/settings/ntfy-test"><button class="k-cmd">send-test-alert</button></form>
+</div>
+<p class="k-hint">All changes are checked together; one bad value and nothing is saved. Secrets are never sent back to this page: an empty secret field keeps the saved one.</p>
+{{end}}
+{{end}}

@@ -1,0 +1,69 @@
+{{define "main"}}
+{{with .Data}}
+<p class="k-prompt">finger {{.P.Handle}}</p>
+<div class="title-row">
+  <h1>your profile</h1>
+  <a class="k-dim" href="/members/{{.P.Handle}}">see your portfolio ›</a>
+</div>
+{{with .Problem}}<p class="k-err" role="alert">{{.}}</p>{{end}}
+
+<h2>picture</h2>
+<div class="pic-row">
+  <img class="pic" src="{{.P.Pic}}" width="104" height="104" alt="your picture">
+  <div>
+    <form class="pic-upload" method="post" action="/me/profile/picture" enctype="multipart/form-data">
+      <label class="k-dim" for="f-picture">upload one</label>
+      <input id="f-picture" name="picture" type="file" accept="image/png,image/jpeg,image/gif" required>
+      <button class="k-btn">upload</button>
+    </form>
+    {{if .P.HasPicture}}
+    <form method="post" action="/me/profile/picture/remove"><button class="k-btn" data-confirm="really? back to the axolotl">use my axolotl again</button></form>
+    {{end}}
+    <p class="k-hint">Cropped square from the middle, 512 px at most.{{if not .P.HasPicture}} Or pick your axolotl's colours below.{{end}}</p>
+  </div>
+</div>
+
+<form class="k-form" method="post" action="/me/profile">
+  {{if not .P.HasPicture}}
+  <fieldset>
+    <legend>axolotl</legend>
+    <div class="k-seg">
+      {{- range .Avatars}}
+      <label class="avatar-pick"><input type="radio" name="avatar" value="{{.}}"{{if eq . $.Data.P.Avatar}} checked{{end}}>{{avatar . 40}}<span>{{.}}</span></label>
+      {{- end}}
+    </div>
+  </fieldset>
+  {{else}}<input type="hidden" name="avatar" value="{{.P.Avatar}}">{{end}}
+
+  <h2>about you</h2>
+  <p class="k-dim">Each field says who sees it.</p>
+  <div class="k-form k-cols">
+    {{template "shown" .Name}}
+    {{template "shown" .Pronouns}}
+  </div>
+  {{template "shown" .Bio}}
+  <div class="k-form k-cols">
+    {{template "shown" .Birthday}}
+    {{field .Year}}
+    {{template "shown" .Place}}
+  </div>
+
+  <h2>your corners of the web</h2>
+  {{template "shown" .Website}}
+  {{field .Ring}}
+  {{field .Feed}}
+
+  <fieldset>
+    <legend>socials</legend>
+    {{- range $i, $s := .Socials}}
+    <div class="social-row">
+      {{field $s.Site}}{{field $s.Value}}
+      {{template "who" $s.Who}}
+    </div>
+    {{- end}}
+    <p class="k-hint">Fill the empty row to add one; empty a row to remove it.</p>
+  </fieldset>
+  <div class="k-submit"><button class="k-cmd k-primary">save-profile</button></div>
+</form>
+{{end}}
+{{end}}

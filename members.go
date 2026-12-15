@@ -1,0 +1,616 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	"image/png"
+	"io"
+	"math/rand/v2"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/evilclub-org/kit/evil"
+	"github.com/evilclub-org/kit/ui"
+)
+
+// meSide is the menu on a member's own pages; /me itself is auth's.
+var meSide = []ui.Link{
+	{Text: "account", Href: "/me", Key: "a"},
+	{Text: "profile", Href: "/me/profile", Key: "p"},
+	{Text: "notifications", Href: "/me/notify", Key: "n"},
+	{Text: "become-evil", Href: "/become-evil", Key: "b"},
+}
+
+// Who sees a profile field: everyone, members, or only the member.
+const (
+	seeEveryone = "everyone"
+	seeMembers  = "members"
+	seeMe       = "me"
+)
+
+var fieldDefaults = map[string]string{"name": seeEveryone, "pronouns": seeEveryone, "bio": seeEveryone,
+	"website": seeEveryone, "birthday": seeMembers, "place": seeMembers}
+
+func (p *profile) who(field string) string {
+	if v := p.Shown[field]; v == seeEveryone || v == seeMembers || v == seeMe {
+		return v
+	}
+	return fieldDefaults[field]
+}
+
+// view is a profile as one visitor may see it: hidden fields come out empty.
+func (p *profile) view(me evil.User) *profile {
+	v := *p
+	can := func(field, who string) bool {
+		return strings.EqualFold(me.Handle, p.Handle) || who == seeEveryone || (who == seeMembers && me.LoggedIn())
+	}
+	for field, ptr := range map[string]*string{"name": &v.Name, "pronouns": &v.Pronouns, "bio": &v.Bio,
+		"website": &v.Website, "birthday": &v.Birthday, "place": &v.Place} {
+		if !can(field, p.who(field)) {
+			*ptr = ""
+		}
+	}
+	v.Socials = []social{}
+	for _, s := range p.Socials {
+		if can("", s.Who) {
+			v.Socials = append(v.Socials, s)
+		}
+	}
+	v.Ring = p.Ring && v.Website != "" && p.who("website") == seeEveryone
+	v.BirthYear, v.NtfyTopic, v.Answers = 0, "", nil
+	return &v
+}
+
+// Cake: it's their birthday (in the club's time zone).
+func (p *profile) Cake(now time.Time) bool {
+	return p.Birthday != "" && p.Birthday == now.Format("01-02")
+}
+
+// ---- the directory
+
+type card struct {
+	authMember
+	P             *profile
+	Awards, Posts int
+	Stickers      int
+	Since         string
+}
+
+type membersData struct {
+	Cards  []card
+	Total  int
+	Find   ui.Field
+	Filter string
+	Tail   []logEntry
+}
+
+var filters = []string{"all", "awards", "writes", "ring"}
+
+func (a *app) membersPage(w http.ResponseWriter, r *http.Request) {
+	me := evil.UserFrom(r)
+	_, all, err := a.memberMap()
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	profiles, err := a.db.profiles()
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	given, _ := a.db.awards("state = 'given'")
+	stickers, _ := a.db.stickers("1 = 1")
+	posts, _ := a.db.posts("", 2000)
+	count := func(h string) (aw, st, po int) {
+		for _, x := range given {
+			if strings.EqualFold(x.Handle, h) {
+				aw++
+			}
+		}
+		for _, x := range stickers {
+			if strings.EqualFold(x.Handle, h) {
+				st++
+			}
+		}
+		for _, x := range posts {
+			if strings.EqualFold(x.Handle, h) {
+				po++
+			}
+		}
+		return
+	}
+	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+	filter := r.URL.Query().Get("f")
+	if !slices.Contains(filters, filter) {
+		filter = "all"
+	}
+	d := membersData{Total: len(all), Filter: filter, Cards: []card{},
+		Find: ui.Field{Name: "q", Label: "find", Type: "search", Value: q, Placeholder: "grep a handle or name", Key: "/", Autocomplete: "off"}}
+	for i := len(all) - 1; i >= 0; i-- { // newest first
+		u := all[i]
+		p := profiles[strings.ToLower(u.Handle)]
+		if p == nil {
+			p = &profile{Handle: u.Handle, Avatar: "pink", Shown: map[string]string{}}
+		}
+		v := p.view(me)
+		c := card{authMember: u, P: v, Since: u.Joined.Format("Jan 2006")}
+		c.Awards, c.Stickers, c.Posts = count(u.Handle)
+		if q != "" && !strings.Contains(strings.ToLower(u.Handle+" "+v.Name), q) {
+			continue
+		}
+		if (filter == "awards" && c.Awards+c.Stickers == 0) || (filter == "writes" && c.Posts == 0) || (filter == "ring" && !v.Ring) {
+			continue
+		}
+		d.Cards = append(d.Cards, c)
+	}
+	d.Tail = a.clubTail(all, given, posts, 12)
+	a.render(w, r, "members", ui.Page{Title: "members", Path: "~/members", Here: "members", Width: "wide", Refresh: true, Data: d})
+}
+
+// clubTail is the public "what happened lately": new members, awards and posts.
+func (a *app) clubTail(all []authMember, given []award, posts []post, n int) []logEntry {
+	var out []logEntry
+	for _, u := range all {
+		out = append(out, logEntry{u.Joined, "@" + u.Handle + " joined"})
+	}
+	for _, x := range given {
+		what := "@" + x.Handle + " got " + x.Title
+		if x.Event != "" && x.Event != x.Title {
+			what += " in " + x.Event
+		}
+		out = append(out, logEntry{x.At, what})
+	}
+	for i, p := range posts {
+		if i >= 50 {
+			break
+		}
+		out = append(out, logEntry{p.At, "@" + p.Handle + " wrote " + p.Title})
+	}
+	slices.SortFunc(out, func(x, y logEntry) int { return y.At.Compare(x.At) })
+	return out[:min(n, len(out))]
+}
+
+// ---- a portfolio
+
+type portfolio struct {
+	authMember
+	P          *profile
+	Mine, Cake bool
+	Awards     []award
+	Stickers   []sticker
+	Entries    []entry
+	Quests     []join
+	Posts      []post
+	Prev, Next string
+	RingSize   int
+	Embed      string
+}
+
+func (a *app) memberPage(w http.ResponseWriter, r *http.Request) {
+	me := evil.UserFrom(r)
+	members, _, err := a.memberMap()
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	u, ok := members[strings.ToLower(r.PathValue("handle"))]
+	if !ok {
+		a.notFound(w, r)
+		return
+	}
+	if u.Handle != r.PathValue("handle") { // one address per member
+		http.Redirect(w, r, "/members/"+u.Handle, http.StatusMovedPermanently)
+		return
+	}
+	p, err := a.db.findProfile(u.Handle)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	if p == nil {
+		p = &profile{Handle: u.Handle, Avatar: "pink", Shown: map[string]string{}, Joined: u.Joined}
+	}
+	d := portfolio{authMember: u, P: p.view(me), Mine: strings.EqualFold(me.Handle, u.Handle)}
+	d.Cake = d.P.Cake(a.now())
+	d.Awards, _ = a.db.awards("handle = ? AND state = 'given'", u.Handle)
+	d.Stickers, _ = a.db.stickers("handle = ?", u.Handle)
+	d.Entries, _ = a.db.entriesOf(u.Handle)
+	joins, _ := a.db.joinsOf(u.Handle)
+	for _, j := range joins {
+		if !j.Done.IsZero() {
+			d.Quests = append(d.Quests, j)
+		}
+	}
+	if !p.FeedHide {
+		d.Posts, _ = a.db.posts(u.Handle, 10)
+	}
+	if d.P.Ring {
+		ring := a.ring()
+		d.RingSize = len(ring)
+		if i := slices.IndexFunc(ring, func(x *profile) bool { return strings.EqualFold(x.Handle, u.Handle) }); i >= 0 {
+			d.Prev = ring[(i+len(ring)-1)%len(ring)].Handle
+			d.Next = ring[(i+1)%len(ring)].Handle
+		}
+		d.Embed = fmt.Sprintf(`<p><a href="%[1]s/ring/%[2]s/prev">←</a> <a href="%[1]s/ring">evil ring</a> <a href="%[1]s/ring/%[2]s/next">→</a></p>`, a.site, u.Handle)
+	}
+	a.render(w, r, "member", ui.Page{Title: "@" + u.Handle, Path: "~/members/" + u.Handle, Here: "members", Data: d})
+}
+
+// picturePage is the member's upload, else their axolotl.
+func (a *app) picturePage(w http.ResponseWriter, r *http.Request) {
+	h := r.PathValue("handle")
+	b, err := a.db.picture(h)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	if b != nil {
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(b)
+		return
+	}
+	kind := "pink"
+	if p, _ := a.db.findProfile(h); p != nil {
+		kind = p.Avatar
+	}
+	w.Header().Set("Content-Type", "image/svg+xml")
+	io.WriteString(w, strings.Replace(string(ui.Avatar(kind, 256)), "<svg ", `<svg xmlns="http://www.w3.org/2000/svg" `, 1))
+}
+
+// ---- the evil ring: members' own sites, in joining order, linked in a circle
+
+func (a *app) ring() []*profile {
+	members, all, err := a.memberMap()
+	if err != nil {
+		return nil
+	}
+	profiles, _ := a.db.profiles()
+	var out []*profile
+	for _, u := range all {
+		if p := profiles[strings.ToLower(u.Handle)]; p != nil {
+			if _, ok := members[strings.ToLower(u.Handle)]; ok && p.view(evil.User{}).Ring {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
+func (a *app) ringPage(w http.ResponseWriter, r *http.Request) {
+	a.render(w, r, "ring", ui.Page{Title: "evil ring", Path: "~/ring", Here: "members", Data: struct {
+		Sites []*profile
+		Site  string
+	}{a.ring(), a.site}})
+}
+
+// ringHop sends a visitor to the next, previous or a random site in the ring.
+func (a *app) ringHop(w http.ResponseWriter, r *http.Request) {
+	ring := a.ring()
+	if len(ring) == 0 {
+		a.back(w, r, "/ring")
+		return
+	}
+	i := slices.IndexFunc(ring, func(p *profile) bool { return strings.EqualFold(p.Handle, r.PathValue("handle")) })
+	switch r.PathValue("dir") {
+	case "next":
+		i = (i + 1) % len(ring) // a stranger (i = -1) lands on the first
+	case "prev":
+		if i < 0 {
+			i = 0
+		}
+		i = (i + len(ring) - 1) % len(ring)
+	case "random":
+		j := rand.IntN(len(ring))
+		if len(ring) > 1 && j == i {
+			j = (j + 1) % len(ring)
+		}
+		i = j
+	default:
+		a.notFound(w, r)
+		return
+	}
+	http.Redirect(w, r, "https://"+ring[i].Website, http.StatusFound)
+}
+
+// ---- editing your profile
+
+type profileData struct {
+	P                                             *profile
+	Name, Pronouns, Bio, Website, Birthday, Place shown
+	Year, Feed, Ring                              ui.Field
+	Socials                                       []socialRow
+	Avatars                                       []string
+	Problem                                       string
+}
+
+// shown is a field with its "who sees this" picker.
+type shown struct {
+	F       ui.Field
+	WhoName string // form name of the picker
+	Who     string // everyone, members or me
+}
+
+type socialRow struct {
+	Site, Value ui.Field
+	Who         shown
+}
+
+func (p *profile) shown(f ui.Field) shown {
+	return shown{F: f, WhoName: "who-" + f.Name, Who: p.who(f.Name)}
+}
+
+var socialSites = []string{"github", "bluesky", "mastodon", "instagram", "discord", "youtube", "other"}
+
+func (a *app) profilePage(w http.ResponseWriter, r *http.Request, me evil.User) {
+	p, err := a.db.profile(me.Handle)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	a.profileForm(w, r, p, map[string]string{}, "")
+}
+
+func (a *app) profileForm(w http.ResponseWriter, r *http.Request, p *profile, errs map[string]string, problem string) {
+	year := ""
+	if p.BirthYear > 0 {
+		year = strconv.Itoa(p.BirthYear)
+	}
+	d := profileData{P: p, Avatars: ui.AvatarNames(), Problem: problem,
+		Name:     p.shown(ui.Field{Name: "name", Label: "name", Value: p.Name, Placeholder: "what people call you", Autocomplete: "name", Err: errs["name"]}),
+		Pronouns: p.shown(ui.Field{Name: "pronouns", Label: "pronouns", Value: p.Pronouns, Placeholder: "optional", Hint: "e.g. she/her, they/them", Err: errs["pronouns"]}),
+		Bio:      p.shown(ui.Field{Name: "bio", Label: "bio", Type: "textarea", Rows: 3, Value: p.Bio, Placeholder: "what you make, what you're into", Hint: "280 characters", Err: errs["bio"]}),
+		Website:  p.shown(ui.Field{Name: "website", Label: "website", Value: p.Website, Placeholder: "example.com", Hint: "your main one, https only", Err: errs["website"]}),
+		Feed:     ui.Field{Name: "feed", Label: "blog feed", Value: p.Feed, Placeholder: "example.com/feed.xml", Hint: "RSS or Atom; your posts show on your portfolio. Leave empty to keep them off.", Err: errs["feed"]},
+		Birthday: p.shown(ui.Field{Name: "birthday", Label: "birthday", Value: p.Birthday, Placeholder: "MM-DD", Hint: "a cake on your portfolio that day", Err: errs["birthday"]}),
+		Year:     ui.Field{Name: "year", Label: "birth year", Value: year, Placeholder: "optional", Hint: "never shown to anyone", Err: errs["year"]},
+		Place:    p.shown(ui.Field{Name: "place", Label: "where", Value: p.Place, Placeholder: "school, city or nowhere", Err: errs["place"]}),
+		Ring: ui.Field{Name: "ring", Type: "checkbox", Label: "put my site in the evil ring: a ← prev · next → strip links it to other members' sites",
+			Value: map[bool]string{true: "on"}[p.Ring]},
+	}
+	if p.FeedErr != "" && d.Feed.Err == "" {
+		d.Feed.Err = "last check: " + p.FeedErr
+	}
+	rows := append(slices.Clone(p.Socials), social{Who: seeEveryone}) // always one empty row to add another
+	for i, s := range rows {
+		var opts []ui.Option
+		for _, site := range socialSites {
+			opts = append(opts, ui.Option{Value: site, Text: site, Selected: site == s.Site})
+		}
+		n := strconv.Itoa(i)
+		d.Socials = append(d.Socials, socialRow{
+			Site:  ui.Field{Name: "s-site-" + n, Label: "site", Type: "select", Options: opts},
+			Value: ui.Field{Name: "s-value-" + n, Label: "you there", Value: s.Value, Placeholder: "handle or link"},
+			Who:   shown{WhoName: "s-who-" + n, Who: s.Who},
+		})
+	}
+	a.render(w, r, "profile", ui.Page{Title: "your profile", Path: "~/me/profile", Side: meSide, Current: "profile", Data: d})
+}
+
+var (
+	birthdayRE = regexp.MustCompile(`^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$`)
+	hostRE     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(/[^\s]*)?$`)
+)
+
+// siteAddress cleans "https://Example.com/" to "example.com", or says what's wrong.
+func siteAddress(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", nil
+	}
+	if strings.HasPrefix(s, "http://") {
+		return "", errors.New("https only")
+	}
+	s = strings.TrimSuffix(strings.TrimPrefix(s, "https://"), "/")
+	host, path, _ := strings.Cut(s, "/")
+	s = strings.ToLower(host)
+	if path != "" {
+		s += "/" + path
+	}
+	if !hostRE.MatchString(s) || len(s) > 200 {
+		return "", errors.New("that doesn't look like a web address")
+	}
+	return s, nil
+}
+
+func (a *app) profileSave(w http.ResponseWriter, r *http.Request, me evil.User) {
+	p, err := a.db.profile(me.Handle)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	before := *p
+	errs := map[string]string{}
+	p.Name = clip(r.FormValue("name"), 60)
+	p.Pronouns = clip(r.FormValue("pronouns"), 30)
+	p.Bio = strings.TrimSpace(strings.ReplaceAll(r.FormValue("bio"), "\r", ""))
+	if len([]rune(p.Bio)) > 280 {
+		errs["bio"] = fmt.Sprintf("%d characters; 280 at most.", len([]rune(p.Bio)))
+	}
+	if p.Website, err = siteAddress(r.FormValue("website")); err != nil {
+		errs["website"] = err.Error() + "."
+	}
+	p.Place = clip(r.FormValue("place"), 60)
+	p.Birthday = strings.TrimSpace(r.FormValue("birthday"))
+	if p.Birthday != "" && !birthdayRE.MatchString(p.Birthday) {
+		errs["birthday"] = "Month and day, like 07-31."
+	}
+	p.BirthYear = 0
+	if y := strings.TrimSpace(r.FormValue("year")); y != "" {
+		if p.BirthYear, err = strconv.Atoi(y); err != nil || p.BirthYear < 1900 || p.BirthYear > a.now().Year() {
+			errs["year"] = "A year, like 2007, or nothing."
+		}
+	}
+	if av := r.FormValue("avatar"); slices.Contains(ui.AvatarNames(), av) {
+		p.Avatar = av
+	}
+	p.Ring = r.FormValue("ring") == "on"
+	for _, f := range []string{"name", "pronouns", "bio", "website", "birthday", "place"} {
+		if v := r.FormValue("who-" + f); v == seeEveryone || v == seeMembers || v == seeMe {
+			p.Shown[f] = v
+		}
+	}
+	p.Socials = []social{}
+	for i := 0; i < 20; i++ {
+		n := strconv.Itoa(i)
+		v := clip(r.FormValue("s-value-"+n), 100)
+		site := r.FormValue("s-site-" + n)
+		if v == "" || !slices.Contains(socialSites, site) {
+			continue
+		}
+		who := r.FormValue("s-who-" + n)
+		if who != seeMembers && who != seeMe {
+			who = seeEveryone
+		}
+		p.Socials = append(p.Socials, social{site, v, who})
+	}
+	feed := strings.TrimSpace(r.FormValue("feed"))
+	if feed != "" && !strings.Contains(feed, "://") {
+		feed = "https://" + feed
+	}
+	if feed != "" {
+		if u, err := url.Parse(feed); err != nil || (u.Scheme != "https" && u.Scheme != "http") || !strings.Contains(u.Host, ".") {
+			errs["feed"] = "That doesn't look like a feed address."
+		}
+	}
+	if len(errs) > 0 {
+		p.Feed = feed
+		a.profileForm(w, r, p, errs, "Nothing saved yet: fix the fields marked below.")
+		return
+	}
+	if err := a.db.saveProfile(p); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	text := "saved your profile"
+	if feed != before.Feed {
+		if feed != "" { // check it now, so a typo shows at once rather than in an hour
+			p.Feed = feed
+			ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+			b, final, err := fetchOutside(ctx, feed, 2<<20)
+			cancel()
+			if err == nil {
+				_, err = parseFeed(b, final)
+			}
+			if err != nil {
+				a.profileForm(w, r, p, map[string]string{"feed": "Couldn't read it: " + err.Error() + "."}, "The rest is saved; the feed isn't.")
+				return
+			}
+		}
+		a.db.setFeed(me.Handle, feed)
+		if feed != "" {
+			cur, _ := a.db.findProfile(me.Handle)
+			if cur != nil {
+				a.fetchFeed(cur)
+			}
+			a.alert("new feed to look at", "@"+me.Handle+" connected a feed.", "/admin/quests")
+			text = "saved; your feed is connected"
+		}
+	}
+	a.undo.did(me.Handle, text, func() error {
+		if err := a.db.saveProfile(&before); err != nil {
+			return err
+		}
+		return a.db.setFeed(me.Handle, before.Feed)
+	})
+	a.back(w, r, "/me/profile")
+}
+
+// pictureSave takes an upload, crops it square from the middle, and keeps it at 512px at most.
+func (a *app) pictureSave(w http.ResponseWriter, r *http.Request, me evil.User) {
+	r.Body = http.MaxBytesReader(w, r.Body, 6<<20)
+	f, _, err := r.FormFile("picture")
+	if err != nil {
+		a.pictureProblem(w, r, me, "Pick a picture first (5 MB at most).")
+		return
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(f)
+	if err != nil {
+		a.pictureProblem(w, r, me, "That upload broke off. Try again?")
+		return
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || cfg.Width*cfg.Height > 40_000_000 {
+		a.pictureProblem(w, r, me, "That isn't a PNG, JPEG or GIF this can read, or it's huge.")
+		return
+	}
+	img, _, err := image.Decode(bytes.NewReader(raw))
+	if err != nil {
+		a.pictureProblem(w, r, me, "That picture didn't decode.")
+		return
+	}
+	var out bytes.Buffer
+	if err := png.Encode(&out, squareDown(img, 512)); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	old, _ := a.db.picture(me.Handle)
+	if err := a.db.setPicture(me.Handle, out.Bytes()); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	a.undo.did(me.Handle, "your new picture is up", func() error { return a.db.setPicture(me.Handle, old) })
+	a.back(w, r, "/me/profile")
+}
+
+func (a *app) pictureProblem(w http.ResponseWriter, r *http.Request, me evil.User, msg string) {
+	p, err := a.db.profile(me.Handle)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	a.profileForm(w, r, p, map[string]string{}, msg)
+}
+
+func (a *app) pictureRemove(w http.ResponseWriter, r *http.Request, me evil.User) {
+	old, _ := a.db.picture(me.Handle)
+	if err := a.db.setPicture(me.Handle, nil); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	a.undo.did(me.Handle, "back to your axolotl", func() error { return a.db.setPicture(me.Handle, old) })
+	a.back(w, r, "/me/profile")
+}
+
+// squareDown crops the middle square and shrinks it to at most size, averaging pixels.
+func squareDown(src image.Image, size int) image.Image {
+	b := src.Bounds()
+	side := min(b.Dx(), b.Dy())
+	x0, y0 := b.Min.X+(b.Dx()-side)/2, b.Min.Y+(b.Dy()-side)/2
+	n := min(side, size)
+	dst := image.NewNRGBA(image.Rect(0, 0, n, n))
+	for y := 0; y < n; y++ {
+		sy0, sy1 := y0+y*side/n, y0+(y+1)*side/n
+		for x := 0; x < n; x++ {
+			sx0, sx1 := x0+x*side/n, x0+(x+1)*side/n
+			var r, g, bl, al, c uint64
+			for sy := sy0; sy < max(sy1, sy0+1); sy++ {
+				for sx := sx0; sx < max(sx1, sx0+1); sx++ {
+					cr, cg, cb, ca := src.At(sx, sy).RGBA()
+					r, g, bl, al, c = r+uint64(cr), g+uint64(cg), bl+uint64(cb), al+uint64(ca), c+1
+				}
+			}
+			i := dst.PixOffset(x, y)
+			if al == 0 {
+				continue
+			}
+			// premultiplied sums back to straight alpha
+			dst.Pix[i+0] = uint8(r * 255 / al)
+			dst.Pix[i+1] = uint8(g * 255 / al)
+			dst.Pix[i+2] = uint8(bl * 255 / al)
+			dst.Pix[i+3] = uint8(al / c >> 8)
+		}
+	}
+	return dst
+}

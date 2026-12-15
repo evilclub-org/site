@@ -1,0 +1,6 @@
+{{define "who"}}<select class="who" name="{{.WhoName}}" aria-label="who sees this">
+  <option value="everyone"{{if eq .Who "everyone"}} selected{{end}}>everyone</option>
+  <option value="members"{{if eq .Who "members"}} selected{{end}}>members</option>
+  <option value="me"{{if eq .Who "me"}} selected{{end}}>only me</option>
+</select>{{end}}
+{{define "shown"}}<div class="with-who">{{field .F}}{{template "who" .}}</div>{{end}}

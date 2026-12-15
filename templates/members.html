@@ -1,0 +1,46 @@
+{{define "main"}}
+{{with .Data}}
+<p class="k-prompt">ls ~/members</p>
+<h1>members <span class="k-dim">{{.Total}}</span></h1>
+<form class="members-find" method="get" action="/members" role="search">
+  {{field .Find}}
+  <input type="hidden" name="f" value="{{.Filter}}">
+  <div class="k-seg" aria-label="show">
+    <a class="k-btn" href="/members?f=all&amp;q={{.Find.Value}}" aria-pressed="{{eq .Filter "all"}}">all</a>
+    <a class="k-btn" href="/members?f=awards&amp;q={{.Find.Value}}" aria-pressed="{{eq .Filter "awards"}}">has awards</a>
+    <a class="k-btn" href="/members?f=writes&amp;q={{.Find.Value}}" aria-pressed="{{eq .Filter "writes"}}">writes</a>
+    <a class="k-btn" href="/members?f=ring&amp;q={{.Find.Value}}" aria-pressed="{{eq .Filter "ring"}}">in the ring</a>
+  </div>
+</form>
+
+<div class="k-grid members-grid">
+{{- range .Cards}}
+  <a class="k-card member-card" href="/members/{{.Handle}}">
+    <img src="{{.P.Pic}}" width="64" height="64" alt="" loading="lazy" class="pic">
+    <div class="k-card-body">
+      <h3 class="k-card-title">@{{.Handle}}</h3>
+      <p class="k-card-by">{{with .P.Name}}{{.}} · {{end}}since {{.Since}}</p>
+      <p class="k-card-desc k-dim k-small">
+        {{- if .Awards}}{{.Awards}} award{{if ne .Awards 1}}s{{end}} · {{end -}}
+        {{- if .Stickers}}{{.Stickers}} sticker{{if ne .Stickers 1}}s{{end}} · {{end -}}
+        {{- if .Posts}}{{.Posts}} post{{if ne .Posts 1}}s{{end}} · {{end -}}
+        {{- if .P.Ring}}in the ring{{else}}{{.Role}}{{end -}}
+      </p>
+    </div>
+  </a>
+{{- else}}
+  <p class="k-empty">nobody matches. <a href="/members">show everyone</a></p>
+{{- end}}
+</div>
+
+<h2>tail ~/club/activity</h2>
+<div class="k-rows k-tight">
+{{- range .Tail}}
+  <div class="k-row"><span class="k-dim k-w8">{{ago .At}}</span><span class="k-grow">{{.What}}</span></div>
+{{- else}}
+  <p class="k-empty">quiet so far.</p>
+{{- end}}
+</div>
+<p class="k-dim k-small">Sites in the <a href="/ring">evil ring</a> · club news as a <a href="/feed.xml">feed</a></p>
+{{end}}
+{{end}}

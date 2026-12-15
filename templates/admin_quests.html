@@ -1,0 +1,51 @@
+{{define "main"}}
+{{with .Data}}
+<p class="k-prompt">ls ~/quests</p>
+<h1>quests &amp; stickers</h1>
+<div class="k-rows">
+{{- range .Quests}}
+  <div class="k-row{{if .Paused}} k-faded{{end}}">
+    {{chip .State}}
+    <span class="k-w12">{{.Name}}</span>
+    <span class="k-grow k-dim">{{.RuleText}} → <span class="k-accent">{{.Gives}}</span></span>
+    <span class="k-dim">{{.Finished}} of {{.Members}} done</span>
+  </div>
+  {{- if eq .Rule "manual"}}
+  <form class="k-row manual" method="post" action="/admin/quests/{{.Name}}/done">
+    <label class="k-dim" for="m-{{.Name}}">tick off</label>
+    <input id="m-{{.Name}}" name="handle" placeholder="@handle" autocomplete="off" required>
+    <button class="k-btn">done</button>
+    <span class="k-dim k-small">{{range index $.Data.Done .Name}}{{if not .Done.IsZero}}@{{.Handle}} {{end}}{{end}}</span>
+  </form>
+  {{- end}}
+{{- else}}
+  <p class="k-empty">no quests yet. <a href="/admin/events">add one</a> as "always open".</p>
+{{- end}}
+</div>
+
+<div class="cols">
+<section>
+  <h2>stickers --owed</h2>
+  {{template "owed" .Owed}}
+  <p class="k-hint">Hand them out at a meeting, then tick them off here. The member sees "handed out" on their portfolio.</p>
+  {{with .Given}}
+  <h3>handed out this month</h3>
+  <div class="k-rows k-tight">{{range .}}<div class="k-row"><span class="k-grow">@{{.Handle}} <span class="k-dim">· {{.Quest}}</span></span><span class="k-dim">{{date .Given}}</span></div>{{end}}</div>
+  {{end}}
+</section>
+<section>
+  <h2>stickers --stock</h2>
+  <div class="k-panel">
+    {{if .Counted}}
+    <p><span class="k-tile-value">{{.Stock}}</span> <span class="k-dim">in the box{{if lt .Stock .Warn}} · <span class="k-accent">below {{.Warn}}, time to order more</span>{{end}}</span></p>
+    {{else}}
+    <p class="k-dim">Not counted yet. Count the box and put the number in STICKERS_IN_BOX.</p>
+    {{end}}
+    <p class="k-hint">Each "handed out" takes one off. Change the count or the warning line in <a href="/admin/settings">settings</a>.</p>
+  </div>
+  <h2>feeds --new</h2>
+  {{template "feeds" .Feeds}}
+</section>
+</div>
+{{end}}
+{{end}}

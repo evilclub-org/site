@@ -1,0 +1,27 @@
+{{define "owed"}}
+<div class="k-rows k-tight">
+{{- range .}}
+  <div class="k-row">
+    <span class="k-grow">@{{.Handle}} <span class="k-dim">· {{.Quest}} · {{date .Owed}}</span></span>
+    <span class="k-end"><form method="post" action="/admin/stickers/{{.ID}}/give"><button class="k-btn">handed out</button></form></span>
+  </div>
+{{- else}}
+  <p class="k-empty">nobody is owed a sticker.</p>
+{{- end}}
+</div>
+{{end}}
+{{define "feeds"}}
+<div class="k-rows k-tight">
+{{- range .}}
+  <div class="k-row">
+    <span class="k-grow"><a href="/members/{{.Handle}}">@{{.Handle}}</a> <span class="k-dim">· {{.Feed}}{{with .FeedErr}} · <span class="k-accent">{{.}}</span>{{end}}</span></span>
+    <span class="k-end">
+      <form method="post" action="/admin/feeds/{{.Handle}}/ok"><button class="k-btn">looks fine</button></form>
+      <form method="post" action="/admin/feeds/{{.Handle}}/hide"><button class="k-btn">hide</button></form>
+    </span>
+  </div>
+{{- else}}
+  <p class="k-empty">no new feeds to look at.</p>
+{{- end}}
+</div>
+{{end}}

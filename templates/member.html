@@ -1,0 +1,73 @@
+{{define "main"}}
+{{with .Data}}
+<p class="k-prompt">whoami {{.Handle}}</p>
+<section class="k-panel whoami">
+  <img class="pic" src="{{.P.Pic}}" width="96" height="96" alt="@{{.Handle}}'s picture">
+  <div>
+    <h1>@{{.Handle}}{{if .Cake}} <span title="it's their birthday" aria-label="birthday">🎂</span>{{end}}</h1>
+    {{if or .P.Name .P.Pronouns}}<p>{{.P.Name}}{{if and .P.Name .P.Pronouns}} · {{end}}<span class="k-dim">{{.P.Pronouns}}</span></p>{{end}}
+    {{with .P.Bio}}<p class="whoami-bio">{{.}}</p>{{end}}
+    <dl class="whoami-facts">
+      <dt>member</dt><dd>since {{.Joined.Format "January 2006"}}{{if eq .Role "admin"}} · {{chip "admin"}}{{end}}</dd>
+      {{with .P.Place}}<dt>where</dt><dd>{{.}}</dd>{{end}}
+      {{with .P.Website}}<dt>site</dt><dd><a href="https://{{.}}" rel="me noopener">{{.}}</a>{{if $.Data.P.Ring}} <span class="k-dim">· in the ring</span>{{end}}</dd>{{end}}
+      {{with .P.Socials}}<dt>links</dt><dd>{{range $i, $s := .}}{{if $i}} · {{end}}<span class="k-dim">{{$s.Site}}</span> {{$s.Value}}{{end}}</dd>{{end}}
+    </dl>
+  </div>
+</section>
+{{if .Mine}}<p class="k-dim k-small">This is how others see you; hidden fields don't show for them. <a href="/me/profile">edit</a></p>{{end}}
+
+{{if or .Awards .Stickers}}
+<p class="k-prompt">ls ~/awards</p>
+<div class="awards">
+  {{- range .Awards}}
+  <div class="award"><span class="k-accent">{{.Title}}</span><span class="k-dim k-small">{{if .Event}}{{.Event}}{{else}}club award{{end}}{{with .Note}} · {{.}}{{end}}</span></div>
+  {{- end}}
+  {{- range .Stickers}}
+  <div class="award award-sticker"><span>{{.Quest}} sticker</span><span class="k-dim k-small">{{if .Given.IsZero}}waiting at the next meeting{{else}}handed out {{date .Given}}{{end}}</span></div>
+  {{- end}}
+</div>
+{{end}}
+
+{{if or .Entries .Quests}}
+<p class="k-prompt">ls ~/projects</p>
+<div class="k-rows">
+  {{- range .Entries}}
+  {{if .URL}}<a class="k-row" href="{{.URL}}">{{else}}<div class="k-row">{{end}}
+    <span class="k-dim k-w8">{{.Event}}</span><span class="k-grow">{{.Title}}</span><span class="k-dim">{{.Note}}</span>
+  {{if .URL}}</a>{{else}}</div>{{end}}
+  {{- end}}
+  {{- range .Quests}}
+  <a class="k-row" href="/events#{{.Event}}"><span class="k-dim k-w8">quest</span><span class="k-grow">{{.Event}}</span><span class="k-dim">done {{date .Done}}</span></a>
+  {{- end}}
+</div>
+<p class="k-dim k-small">Event entries and quests show up by themselves.</p>
+{{end}}
+
+{{if .Posts}}
+<p class="k-prompt">ls ~/writing</p>
+<div class="k-rows">
+  {{- range .Posts}}
+  <a class="k-row" href="{{.URL}}" rel="noopener"><span class="k-grow">{{.Title}}</span><span class="k-dim">{{date .At}}</span></a>
+  {{- end}}
+</div>
+<p class="k-dim k-small">From their blog's feed, checked every hour.</p>
+{{end}}
+
+{{if not (or .Awards .Stickers .Entries .Quests .Posts)}}
+<p class="k-empty">Nothing here yet. Awards, event entries and posts show up as they happen.</p>
+{{end}}
+
+{{if .Prev}}
+<nav class="ring-strip" aria-label="evil ring">
+  <a href="/ring/{{.Handle}}/prev">← prev</a>
+  <span class="k-dim"><a href="/ring">evil ring</a> · <a href="/ring/{{.Handle}}/random">random</a></span>
+  <a href="/ring/{{.Handle}}/next">next →</a>
+</nav>
+{{if .Mine}}
+<p class="k-dim k-small">Put the same strip on your own site:</p>
+{{copyline .Embed}}
+{{end}}
+{{end}}
+{{end}}
+{{end}}

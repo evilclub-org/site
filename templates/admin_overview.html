@@ -1,0 +1,47 @@
+{{define "main"}}
+{{with .Data}}
+<p class="k-prompt">uptime</p>
+<h1>overview</h1>
+<div class="k-tiles">
+  <a class="k-tile" href="/admin/members"><span class="k-tile-label">members</span><span class="k-tile-value">{{.Members}}</span></a>
+  <a class="k-tile" href="/admin/events"><span class="k-tile-label">events online</span><span class="k-tile-value">{{.Online}}</span></a>
+  <a class="k-tile{{if .Owed}} k-hot{{end}}" href="/admin/quests"><span class="k-tile-label">stickers to hand out</span><span class="k-tile-value">{{len .Owed}}</span></a>
+  <a class="k-tile" href="/admin/quests"><span class="k-tile-label">stickers in the box</span><span class="k-tile-value">{{.Stock}}</span></a>
+  <a class="k-tile{{if .Reported}} k-hot{{end}}" href="/admin/awards"><span class="k-tile-label">placings to check</span><span class="k-tile-value">{{len .Reported}}</span></a>
+  <a class="k-tile" href="/admin/signups"><span class="k-tile-label">old sign-ups not back yet</span><span class="k-tile-value">{{.Unclaimed}}</span></a>
+</div>
+
+<div class="cols">
+<section>
+  <h2>docker compose ps</h2>
+  <div class="k-rows k-tight">
+  {{- range .Events}}
+    <div class="k-row">{{if eq .Health "up"}}{{dot "up"}}{{else if eq .Health "down"}}{{dot "down"}}{{else}}{{dot "idle"}}{{end}}
+      <span class="k-grow">ev-{{.Name}}</span><span class="k-dim">{{or .Health "not checked yet"}}{{if not .Checked.IsZero}} · {{ago .Checked}}{{end}}</span></div>
+  {{- else}}
+    <p class="k-empty">no event containers.</p>
+  {{- end}}
+  </div>
+
+  <h2>stickers --owed</h2>
+  {{template "owed" .Owed}}
+
+  <h2>feeds --new</h2>
+  {{template "feeds" .Feeds}}
+</section>
+<section>
+  {{with .Waiting}}
+  <h2>notify --queue</h2>
+  <div class="k-rows k-tight">{{range .}}<div class="k-row"><span class="k-grow">{{.Title}}</span><span class="k-dim">to {{.Label}}</span></div>{{end}}</div>
+  {{end}}
+  <h2>tail activity</h2>
+  <div class="k-rows k-tight">
+  {{- range .Tail}}
+    <div class="k-row"><span class="k-dim k-w8">{{ago .At}}</span><span class="k-grow">{{.What}}</span></div>
+  {{- end}}
+  </div>
+  <p class="k-small"><a href="/admin/activity">all activity ›</a></p>
+</section>
+</div>
+{{end}}
+{{end}}

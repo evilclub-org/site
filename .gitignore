@@ -1,0 +1,4 @@
+.env
+data/
+/site
+.DS_Store

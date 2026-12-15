@@ -1,0 +1,59 @@
+{{define "main"}}
+{{with .Data}}
+<p class="k-prompt">notify send</p>
+<h1>notify</h1>
+<div class="cols">
+<section>
+  {{with .Problem}}<p class="k-err" role="alert">{{.}}</p>{{end}}
+  <fieldset>
+    <legend>to</legend>
+    <div class="k-seg">
+    {{- range .Modes}}
+      <a class="k-btn" href="/admin/notify?to={{.Value}}" aria-pressed="{{.Selected}}">{{.Text}}</a>
+    {{- end}}
+    </div>
+  </fieldset>
+  <form class="k-panel k-form" method="post" action="/admin/notify">
+    <input type="hidden" name="to" value="{{.Mode}}">
+    {{if eq .Mode "event"}}<div class="k-form k-cols">{{field .Event}}{{field .Who}}</div>
+    {{else if eq .Mode "list"}}{{field .List}}
+    {{else if eq .Mode "members"}}{{field .Members}}
+    {{else}}<p class="k-dim">Every member who hasn't muted club news.</p>{{end}}
+    {{field .Title}}
+    {{field .Body}}
+    {{field .Link}}
+    <p class="k-hint">Goes out 10 seconds after you press send, so undo in the status bar can still stop it. Each member gets it the way they chose; group messages skip anyone who muted that topic.</p>
+    <div class="k-actions">
+      <button class="k-cmd k-primary">send</button>
+      <button class="k-cmd" name="first" value="1">send-to-me-first</button>
+    </div>
+  </form>
+</section>
+<section>
+  <h2>notify --lists</h2>
+  <div class="k-rows k-tight">
+  {{- range .Lists}}
+    <div class="k-row"><span class="k-grow">{{.Name}} <span class="k-dim k-small">· {{.Note}}</span></span>{{with .Handles}}<span class="k-dim k-small">{{.}}</span>{{end}}</div>
+  {{- end}}
+  </div>
+  <form class="k-form" method="post" action="/admin/lists">
+    <div class="k-form k-cols">{{field .NewList}}{{field .NewHandles}}</div>
+    <div><button class="k-btn">save list</button></div>
+  </form>
+
+  <h2>notify --sent</h2>
+  <div class="k-rows k-tight">
+  {{- range .Sent}}
+    <div class="k-row">
+      <span class="k-dim k-w8">{{ago .Due}}</span>
+      <span class="k-grow">{{.Title}} <span class="k-dim k-small">· to {{.Label}} · by @{{.By}}</span></span>
+      <span class="k-small">{{if eq .State "sent"}}<span class="k-dim">{{.Result}}</span>{{else}}{{chip (or (and (eq .State "waiting") "new") "gone") .State}}{{end}}</span>
+    </div>
+  {{- else}}
+    <p class="k-empty">nothing sent yet.</p>
+  {{- end}}
+  </div>
+</section>
+</div>
+{{end}}
+{{end}}

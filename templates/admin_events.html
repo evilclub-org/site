@@ -1,0 +1,52 @@
+{{define "main"}}
+{{with .Data}}
+<p class="k-prompt">ls -l /events</p>
+<h1>events</h1>
+{{with .NewKey}}
+<div class="k-note" role="status">
+  <p><span class="k-accent">EVENT_KEY for {{$.Data.NewKeyFor}}</span>: put it in that container's environment. It's shown once; the event uses it to report placings.</p>
+  {{copyline .}}
+</div>
+{{end}}
+{{with .Problem}}<p class="k-err" role="alert">{{.}}</p>{{end}}
+<div class="k-scroll">
+<table class="k-table">
+  <thead><tr><th>name</th><th>kind</th><th>when</th><th>container</th><th>health</th><th class="k-num">joined</th><th>organizers</th><th></th></tr></thead>
+  <tbody>
+  {{- range .Events}}
+    <tr{{if or (eq .State "ended") .Paused}} class="k-faded"{{end}}>
+      <td><a href="{{.Path}}">{{.Name}}</a></td>
+      <td>{{chip .State}}</td>
+      <td class="k-dim">{{if .Quest}}{{.Rule}} → {{.Gives}}{{else}}{{.Dates}}{{end}}</td>
+      <td class="k-dim">{{if .Quest}}checked by site{{else}}{{.Upstream}}{{end}}</td>
+      <td>{{if .Quest}}<span class="k-dim">–</span>{{else if eq .Health "up"}}{{dot "up"}} up{{else if eq .Health "down"}}{{dot "down"}} down{{else}}{{dot "idle"}} unknown{{end}}</td>
+      <td class="k-num">{{.Members}}{{if .Quest}} <span class="k-dim">· {{.Finished}} done</span>{{end}}</td>
+      <td class="k-dim">{{.Organizers}}</td>
+      <td class="k-end">
+        {{- if .Quest}}<form method="post" action="/admin/events/{{.Name}}"><input type="hidden" name="paused" value="{{if .Paused}}0{{else}}1{{end}}"><button class="k-btn">{{if .Paused}}resume{{else}}pause{{end}}</button></form>
+        {{- else}}<form method="post" action="/admin/events/{{.Name}}/key"><button class="k-btn" data-confirm="the old key stops">new key</button></form>{{end}}
+        <form method="post" action="/admin/events/{{.Name}}/delete"><button class="k-btn" data-confirm="really remove?">remove</button></form>
+      </td>
+    </tr>
+  {{- else}}
+    <tr><td colspan="8" class="k-empty">no events yet. add the first below.</td></tr>
+  {{- end}}
+  </tbody>
+</table>
+</div>
+
+<h2>event add</h2>
+<form class="k-panel k-form" method="post" action="/admin/events">
+  <div class="k-form k-cols">
+    {{field .Name}}{{field .Kind}}{{field .Title}}{{field .Orgs}}
+  </div>
+  {{field .Blurb}}
+  <div class="k-form k-cols">
+    {{field .Starts}}{{field .Ends}}{{field .Upstream}}
+    {{field .Gives}}{{field .Rule}}
+  </div>
+  <p class="k-hint">An event's container still goes in docker-compose.yml, plus one <code>import event &lt;name&gt;</code> line in the Caddyfile; until it answers, it shows as down. Members hear about a new event a minute after you add it (undo stops that too).</p>
+  <div class="k-submit"><button class="k-cmd k-primary">add</button></div>
+</form>
+{{end}}
+{{end}}

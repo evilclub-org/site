@@ -1,0 +1,16 @@
+{{define "main"}}
+{{with .Data}}
+<p class="k-prompt">cat ~/ring</p>
+<h1>evil ring</h1>
+<p>Members' own sites, linked in a circle. Every site has a strip with ← prev and next →, so a visitor can walk the whole club.</p>
+<div class="k-rows">
+{{- range .Sites}}
+  <a class="k-row" href="https://{{.Website}}" rel="noopener"><span class="k-w12">@{{.Handle}}</span><span class="k-grow">{{.Website}}</span></a>
+{{- else}}
+  <p class="k-empty">no sites in the ring yet.</p>
+{{- end}}
+</div>
+{{if .Sites}}<div class="k-solo"><a class="k-cmd" href="/ring/-/random">visit a random one</a></div>{{end}}
+<p class="k-dim k-small">Join from your profile: add your website and tick "in the evil ring".</p>
+{{end}}
+{{end}}

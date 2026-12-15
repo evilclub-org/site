@@ -1,0 +1,26 @@
+{{define "main"}}
+{{with .Data}}
+<p class="k-prompt">vi ~/text/{{.Def.Key}}</p>
+<h1>site text</h1>
+<div class="k-seg text-tabs">
+{{- range .Tabs}}
+  <a class="k-btn" href="{{.Href}}" aria-pressed="{{eq .Text $.Data.Def.Name}}">{{.Text}}</a>
+{{- end}}
+</div>
+<div class="cols">
+<form class="k-form" method="post" action="/admin/text">
+  <input type="hidden" name="k" value="{{.Def.Key}}">
+  {{field .Body}}
+  <div class="k-actions">
+    <button class="k-cmd k-primary">save</button>
+    <span class="k-dim k-small">{{with .Saved}}saved {{ago .At}} by @{{.By}}{{else}}the default; nobody changed it yet{{end}}</span>
+  </div>
+  <p class="k-hint">Saving the default text again goes back to the default.</p>
+</form>
+<section aria-label="preview">
+  <p class="k-dim">preview, as @{{$.User.Handle}} sees it (as saved)</p>
+  <div class="k-panel">{{.Preview}}</div>
+</section>
+</div>
+{{end}}
+{{end}}

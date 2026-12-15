@@ -1,0 +1,76 @@
+/* Site's own bits. Everything else is the kit's. Phones get plain block flow: no flex: 1. */
+
+/* homepage */
+.home-logo { margin: 0 0 2.5rem; overflow: hidden; }
+.home-intro p { color: var(--copy); }
+.home-next { margin: 2rem 0 0; }
+.home-next-path { display: block; margin-top: 2px; }
+.home-contact { text-align: center; margin: 0; }
+.home-contact p { margin: 0; }
+
+/* a title with one thing beside it */
+.title-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 16px; margin: 0 0 1.25rem; }
+.title-row h1 { margin: 0; }
+.title-row .k-field { margin: 0; }
+
+/* two columns on wide screens, one on phones */
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 0 40px; align-items: start; }
+.cols > form:first-child { margin-top: 0; }
+.cols > section > h2:first-child { margin-top: 2.5rem; }
+
+/* members */
+.members-find { margin: 0 0 2rem; }
+.members-find .k-field { margin-bottom: .75rem; max-width: 26rem; }
+.members-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 12px; margin-bottom: 2.5rem; }
+.member-card { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 16px; align-items: center; padding: 14px 16px; text-decoration: none; color: inherit; }
+.member-card .k-card-body { padding: 0; }
+.member-card .k-card-desc { margin: 0; }
+.member-card:hover .k-card-title { color: var(--peach); }
+.pic { display: block; border-radius: var(--radius); background: var(--box); border: 1px solid var(--line); image-rendering: pixelated; }
+
+/* a portfolio */
+.whoami { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 24px; align-items: start; margin-bottom: .75rem; }
+.whoami h1 { color: var(--peach); margin: 0 0 .25rem; }
+.whoami-bio { color: var(--copy); white-space: pre-line; }
+.whoami-facts { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: 2px 16px; margin: 0; }
+.whoami-facts dt { color: var(--dim); }
+.whoami-facts dd { margin: 0; overflow-wrap: anywhere; }
+.awards { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 2.5rem; }
+.award { display: flex; flex-direction: column; padding: 10px 14px; background: var(--box); border: 1px solid var(--peach); border-radius: var(--radius); }
+.award-sticker { border-color: var(--mauve); }
+.k-prompt { margin-top: 2.5rem; }
+h1 + .k-prompt, .k-prompt:first-child { margin-top: 0; }
+.ring-strip { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 12px 16px; margin: 2.5rem 0 1rem; border: 1px dashed var(--line); border-radius: var(--radius); }
+@media (max-width: 520px) {
+  .whoami { grid-template-columns: minmax(0, 1fr); }
+  .whoami .pic { width: 72px; height: 72px; margin-bottom: 8px; }
+}
+
+/* your profile */
+.pic-row { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-start; margin: 0 0 1.5rem; }
+.pic-row form { margin: 0 0 .75rem; }
+.pic-upload { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.pic-upload input[type=file] { font: inherit; font-size: 13px; color: var(--dim); max-width: 100%; }
+.avatar-pick { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; color: var(--dim); }
+.avatar-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.avatar-pick:has(input:checked) { border-color: var(--peach); color: var(--peach); }
+.avatar-pick:has(input:focus-visible) { outline: 2px solid var(--peach); outline-offset: 2px; }
+.with-who { position: relative; }
+.with-who .who { position: absolute; top: 0; right: 0; }
+.who { font: inherit; font-size: 12px; color: var(--dim); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.social-row { display: grid; grid-template-columns: 9rem minmax(0, 1fr) auto; gap: 0 12px; align-items: start; }
+.social-row .who { margin-top: 30px; }
+@media (max-width: 520px) { .social-row { grid-template-columns: minmax(0, 1fr); } .social-row .who { margin: -8px 0 16px; justify-self: start; } }
+
+/* admin */
+.manual { gap: 8px 12px; flex-wrap: wrap; padding-left: 2rem; }
+.manual input { font: inherit; width: 12rem; max-width: 100%; }
+.settings input { width: 100%; min-width: 14rem; }
+.settings td:nth-child(2) { width: 50%; }
+.settings td { vertical-align: top; }
+.text-tabs { margin: 0 0 1.5rem; }
+.inline-find .k-field { margin: 0; min-width: 16rem; }
+
+@media (hover: none) and (pointer: coarse) {
+  .manual input, .settings input, .who { font-size: 16px; }
+}

@@ -1,0 +1,43 @@
+{{define "main"}}
+{{with .Data}}
+<p class="k-prompt">awards --reported</p>
+<h1>awards</h1>
+{{with .Problem}}<p class="k-err" role="alert">{{.}}</p>{{end}}
+<h2>waiting for you</h2>
+<p class="k-dim">Placings an event sent. They show on portfolios once confirmed.</p>
+<div class="k-rows k-tight">
+{{- range .Reported}}
+  <div class="k-row">
+    <span class="k-grow"><span class="k-accent">{{.Title}}</span> @{{.Handle}} <span class="k-dim">· {{.Event}}{{with .Note}} · {{.}}{{end}}</span></span>
+    <span class="k-end">
+      <form method="post" action="/admin/awards/{{.ID}}/confirm"><button class="k-btn k-primary">confirm</button></form>
+      <form method="post" action="/admin/awards/{{.ID}}/take"><button class="k-btn">drop</button></form>
+    </span>
+  </div>
+{{- else}}
+  <p class="k-empty">nothing waiting.</p>
+{{- end}}
+</div>
+
+<h2>award give</h2>
+<form class="k-panel k-form" method="post" action="/admin/awards">
+  <div class="k-form k-cols">{{field .Member}}{{field .Title}}{{field .Event}}</div>
+  {{field .Note}}
+  <p class="k-hint">Awards only come from events and admins; members can't add their own.</p>
+  <div class="k-submit"><button class="k-cmd k-primary">give-award</button></div>
+</form>
+
+<h2>given</h2>
+<div class="k-rows k-tight">
+{{- range .Given}}
+  <div class="k-row">
+    <span class="k-grow"><span class="k-accent">{{.Title}}</span> <a href="/members/{{.Handle}}">@{{.Handle}}</a> <span class="k-dim">· {{or .Event "club"}}{{with .Note}} · {{.}}{{end}}</span></span>
+    <span class="k-dim">{{date .At}}</span>
+    <span class="k-end"><form method="post" action="/admin/awards/{{.ID}}/take"><button class="k-btn" data-confirm="really take back?">take back</button></form></span>
+  </div>
+{{- else}}
+  <p class="k-empty">no awards yet.</p>
+{{- end}}
+</div>
+{{end}}
+{{end}}

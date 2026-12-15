@@ -1,0 +1,37 @@
+{{define "main"}}
+{{with .Data}}
+<p class="k-prompt">cat ~/become-evil</p>
+<div class="title-row">
+  <h1>sign-ups <span class="k-dim">{{len .Rows}}</span></h1>
+  <a class="k-btn" href="/admin/signups.csv" download>export csv</a>
+</div>
+<div class="k-tiles">
+{{- range .Firsts}}
+  <div class="k-tile"><span class="k-tile-label">{{.Label}} first</span><span class="k-tile-value">{{.N}}</span></div>
+{{- end}}
+  <div class="k-tile"><span class="k-tile-label">old answers waiting</span><span class="k-tile-value">{{.Unclaimed}}</span></div>
+</div>
+<div class="k-scroll">
+<table class="k-table">
+  <thead><tr><th>member</th><th>name</th><th>days, best first</th><th class="k-num">evil</th><th>wants to make</th><th>says</th><th>sticker</th><th>when</th></tr></thead>
+  <tbody>
+  {{- range .Rows}}
+    <tr>
+      <td><a href="/members/{{.Handle}}">@{{.Handle}}</a></td>
+      <td>{{.Name}}</td>
+      <td class="k-dim">{{range $i, $d := .Days}}{{if $i}} › {{end}}{{$d}}{{end}}</td>
+      <td class="k-num">{{.A.Evilness}}</td>
+      <td>{{.A.Aspire}}</td>
+      <td>{{.A.Comments}}</td>
+      <td>{{with .A.Sticker}}#{{.}}{{end}}</td>
+      <td class="k-dim">{{date .At}}{{if .A.Imported}} · old{{end}}</td>
+    </tr>
+  {{- else}}
+    <tr><td colspan="8" class="k-empty">no answers yet.</td></tr>
+  {{- end}}
+  </tbody>
+</table>
+</div>
+<p class="k-dim k-small">Members answer at /become-evil after they join. Answers from the old sign-up form wait until their owner logs in, then move here. Emails are on the <a href="/admin/members">members</a> page.</p>
+{{end}}
+{{end}}
