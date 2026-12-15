@@ -88,3 +88,9 @@ h1 + .k-prompt, .k-prompt:first-child { margin-top: 0; }
 
 /* the homepage note (news) under the text: dim, as on the old site */
 .home-intro .k-dim p { color: var(--dim); }
+
+/* the birthday picker: day · month · year, with its "who sees this" beside the label */
+.bday-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.bday-head .who { position: static; }
+.bday-pick { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) 6.5rem; gap: 0 12px; }
+.bday-pick .k-field { margin-bottom: 0; }

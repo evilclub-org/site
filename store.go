@@ -150,6 +150,12 @@ func openStore(path string) (*store, error) {
 		db.Close()
 		return nil, err
 	}
+	// Pronouns and "where" were dropped from profiles (2026-12-15): nothing shows or edits
+	// them any more, so nothing keeps them either. The columns stay, empty.
+	if _, err := db.Exec(`UPDATE profiles SET pronouns = '', place = '' WHERE pronouns <> '' OR place <> ''`); err != nil {
+		db.Close()
+		return nil, err
+	}
 	return &store{db: db, now: time.Now}, nil
 }
 
@@ -181,22 +187,22 @@ type social struct {
 }
 
 type profile struct {
-	Handle, Name, Pronouns, Bio, Website, Birthday, Place string
-	BirthYear                                             int
-	Socials                                               []social
-	Shown                                                 map[string]string
-	Avatar                                                string
-	HasPicture                                            bool
-	Feed, FeedErr                                         string
-	FeedOK, FeedHide, Ring                                bool
-	EmailOn, NtfyOn                                       bool
-	NtfyTopic                                             string
-	Muted                                                 []string
-	Answers                                               *answers
-	Answered, Joined                                      time.Time
+	Handle, Name, Bio, Website, Birthday string
+	BirthYear                            int
+	Socials                              []social
+	Shown                                map[string]string
+	Avatar                               string
+	HasPicture                           bool
+	Feed, FeedErr                        string
+	FeedOK, FeedHide, Ring               bool
+	EmailOn, NtfyOn                      bool
+	NtfyTopic                            string
+	Muted                                []string
+	Answers                              *answers
+	Answered, Joined                     time.Time
 }
 
-const profileCols = `handle, name, pronouns, bio, website, birthday, birthyear, place, socials, shown, avatar,
+const profileCols = `handle, name, bio, website, birthday, birthyear, socials, shown, avatar,
   picture IS NOT NULL, feed, feed_ok, feed_hide, feed_err, ring, email_on, ntfy_on, ntfy_topic, muted, answers, answered, joined`
 
 func scanProfile(row interface{ Scan(...any) error }) (*profile, error) {
@@ -204,7 +210,7 @@ func scanProfile(row interface{ Scan(...any) error }) (*profile, error) {
 	var socials, shown, muted, ans string
 	var answered sql.NullInt64
 	var joined int64
-	err := row.Scan(&p.Handle, &p.Name, &p.Pronouns, &p.Bio, &p.Website, &p.Birthday, &p.BirthYear, &p.Place,
+	err := row.Scan(&p.Handle, &p.Name, &p.Bio, &p.Website, &p.Birthday, &p.BirthYear,
 		&socials, &shown, &p.Avatar, &p.HasPicture, &p.Feed, &p.FeedOK, &p.FeedHide, &p.FeedErr, &p.Ring,
 		&p.EmailOn, &p.NtfyOn, &p.NtfyTopic, &muted, &ans, &answered, &joined)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -264,9 +270,9 @@ func (s *store) saveProfile(p *profile) error {
 	socials, _ := json.Marshal(p.Socials)
 	shown, _ := json.Marshal(p.Shown)
 	muted, _ := json.Marshal(p.Muted)
-	_, err := s.db.Exec(`UPDATE profiles SET name=?, pronouns=?, bio=?, website=?, birthday=?, birthyear=?, place=?,
+	_, err := s.db.Exec(`UPDATE profiles SET name=?, bio=?, website=?, birthday=?, birthyear=?,
 	  socials=?, shown=?, avatar=?, ring=?, email_on=?, ntfy_on=?, ntfy_topic=?, muted=? WHERE handle=?`,
-		p.Name, p.Pronouns, p.Bio, p.Website, p.Birthday, p.BirthYear, p.Place, string(socials), string(shown),
+		p.Name, p.Bio, p.Website, p.Birthday, p.BirthYear, string(socials), string(shown),
 		p.Avatar, p.Ring, p.EmailOn, p.NtfyOn, p.NtfyTopic, string(muted), p.Handle)
 	return err
 }

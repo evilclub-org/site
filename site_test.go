@@ -131,8 +131,8 @@ func TestWhoMayDoWhat(t *testing.T) {
 // Hidden fields stay hidden from who shouldn't see them, and the birth year from everyone.
 func TestProfileVisibility(t *testing.T) {
 	ta := newTestApp(t)
-	w := ta.as("nyx", "POST", "/me/profile", url.Values{"name": {"Nyx"}, "place": {"Delft"}, "who-place": {"me"},
-		"bio": {"chess bots"}, "who-bio": {"members"}, "birthday": {"07-31"}, "year": {"2001"},
+	w := ta.as("nyx", "POST", "/me/profile", url.Values{"name": {"Nyx"}, "place": {"Delft"}, "pronouns": {"she/her"},
+		"bio": {"chess bots"}, "who-bio": {"members"}, "bday-d": {"31"}, "bday-m": {"07"}, "bday-y": {"2001"},
 		"s-site-0": {"github"}, "s-value-0": {"nyxgh"}, "s-who-0": {"members"}})
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("save = %d: %s", w.Code, w.Body)
@@ -144,17 +144,20 @@ func TestProfileVisibility(t *testing.T) {
 		page, text string
 		want       bool
 	}{
-		{stranger, "Nyx", true}, {stranger, "chess bots", false}, {stranger, "nyxgh", false}, {stranger, "Delft", false},
-		{member, "chess bots", true}, {member, "nyxgh", true}, {member, "Delft", false},
-		{self, "Delft", true}, {self, "2001", false},
+		{stranger, "Nyx", true}, {stranger, "chess bots", false}, {stranger, "nyxgh", false},
+		{member, "chess bots", true}, {member, "nyxgh", true},
+		{self, "Delft", false}, {self, "she/her", false}, {self, "2001", false}, // dropped fields aren't kept
 	} {
 		if strings.Contains(c.page, c.text) != c.want {
 			t.Errorf("%q shown = %v, want %v", c.text, !c.want, c.want)
 		}
 	}
 	// bad input saves nothing and says what's wrong
-	w = ta.as("nyx", "POST", "/me/profile", url.Values{"name": {"Changed"}, "birthday": {"13-40"}, "website": {"http://x.com"}})
-	if !strings.Contains(w.Body.String(), "Month and day") || !strings.Contains(w.Body.String(), "https only") {
+	if p, _ := ta.db.findProfile("nyx"); p.Birthday != "07-31" || p.BirthYear != 2001 {
+		t.Errorf("birthday saved as %q %d", p.Birthday, p.BirthYear)
+	}
+	w = ta.as("nyx", "POST", "/me/profile", url.Values{"name": {"Changed"}, "bday-d": {"31"}, "bday-m": {"02"}, "website": {"http://x.com"}})
+	if !strings.Contains(w.Body.String(), "February has no 31") || !strings.Contains(w.Body.String(), "https only") {
 		t.Error("errors not shown")
 	}
 	if p, _ := ta.db.findProfile("nyx"); p.Name != "Nyx" {
@@ -551,5 +554,53 @@ func TestImportTexts(t *testing.T) {
 		if got, _ := db.text(key); got == nil || got.Body != want {
 			t.Errorf("%s = %v, want %q", key, got, want)
 		}
+	}
+}
+
+func TestBirthdayPicker(t *testing.T) {
+	for _, c := range []struct {
+		d, m, y string
+		bday    string
+		year    int
+		problem bool
+	}{
+		{"", "", "", "", 0, false},
+		{"5", "03", "", "03-05", 0, false},
+		{"29", "02", "", "02-29", 0, false}, // fine without a year
+		{"29", "02", "2023", "", 0, true},   // not in 2023
+		{"29", "02", "2004", "02-29", 2004, false},
+		{"12", "", "", "", 0, true},       // day without month
+		{"", "", "2001", "", 0, true},     // a year alone
+		{"12", "05", "1800", "", 0, true}, // not on the list
+	} {
+		bday, year, problem := birthday(c.d, c.m, c.y, 2026)
+		if bday != c.bday || year != c.year || (problem != "") != c.problem {
+			t.Errorf("birthday(%q, %q, %q) = %q %d %q", c.d, c.m, c.y, bday, year, problem)
+		}
+	}
+}
+
+func TestPhoneSetup(t *testing.T) {
+	ta := newTestApp(t)
+	if !strings.Contains(ta.as("nyx", "GET", "/me/notify", nil).Body.String(), "set up my phone") {
+		t.Fatal("the page offers to set up the phone")
+	}
+	ta.as("nyx", "POST", "/me/notify/phone", url.Values{"on": {"1"}})
+	p, _ := ta.db.findProfile("nyx")
+	if !p.NtfyOn || p.NtfyTopic == "" {
+		t.Fatal("setting up turns ntfy on with a topic")
+	}
+	page := ta.as("nyx", "GET", "/me/notify", nil).Body.String()
+	if !strings.Contains(page, p.NtfyTopic) || !strings.Contains(page, "ntfy://ntfy.sh/"+p.NtfyTopic) || !strings.Contains(page, "send a test") {
+		t.Error("the steps show the topic, the app link and the test")
+	}
+	// saving email and topics leaves the phone as it is
+	ta.as("nyx", "POST", "/me/notify", url.Values{"email": {"on"}})
+	if p, _ := ta.db.findProfile("nyx"); !p.NtfyOn {
+		t.Error("the main save turned the phone off")
+	}
+	ta.as("nyx", "POST", "/me/notify/phone", url.Values{"on": {"0"}})
+	if p, _ := ta.db.findProfile("nyx"); p.NtfyOn || p.NtfyTopic == "" {
+		t.Error("turning off keeps the topic for next time")
 	}
 }

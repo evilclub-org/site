@@ -38,8 +38,8 @@ const (
 	seeMe       = "me"
 )
 
-var fieldDefaults = map[string]string{"name": seeEveryone, "pronouns": seeEveryone, "bio": seeEveryone,
-	"website": seeEveryone, "birthday": seeMembers, "place": seeMembers}
+var fieldDefaults = map[string]string{"name": seeEveryone, "bio": seeEveryone,
+	"website": seeEveryone, "birthday": seeMembers}
 
 func (p *profile) who(field string) string {
 	if v := p.Shown[field]; v == seeEveryone || v == seeMembers || v == seeMe {
@@ -54,8 +54,8 @@ func (p *profile) view(me evil.User) *profile {
 	can := func(field, who string) bool {
 		return strings.EqualFold(me.Handle, p.Handle) || who == seeEveryone || (who == seeMembers && me.LoggedIn())
 	}
-	for field, ptr := range map[string]*string{"name": &v.Name, "pronouns": &v.Pronouns, "bio": &v.Bio,
-		"website": &v.Website, "birthday": &v.Birthday, "place": &v.Place} {
+	for field, ptr := range map[string]*string{"name": &v.Name, "bio": &v.Bio,
+		"website": &v.Website, "birthday": &v.Birthday} {
 		if !can(field, p.who(field)) {
 			*ptr = ""
 		}
@@ -326,12 +326,14 @@ func (a *app) ringHop(w http.ResponseWriter, r *http.Request) {
 // ---- editing your profile
 
 type profileData struct {
-	P                                             *profile
-	Name, Pronouns, Bio, Website, Birthday, Place shown
-	Year, Feed, Ring                              ui.Field
-	Socials                                       []socialRow
-	Avatars                                       []string
-	Problem                                       string
+	P                  *profile
+	Name, Bio, Website shown
+	Birthday           shown    // its "who sees this"; the picker is Day, Month and Year
+	Day, Month, Year   ui.Field // three selects, so nobody has to guess a format
+	Feed, Ring         ui.Field
+	Socials            []socialRow
+	Avatars            []string
+	Problem            string
 }
 
 // shown is a field with its "who sees this" picker.
@@ -362,19 +364,16 @@ func (a *app) profilePage(w http.ResponseWriter, r *http.Request, me evil.User) 
 }
 
 func (a *app) profileForm(w http.ResponseWriter, r *http.Request, p *profile, errs map[string]string, problem string) {
-	year := ""
-	if p.BirthYear > 0 {
-		year = strconv.Itoa(p.BirthYear)
-	}
+	month, day, _ := strings.Cut(p.Birthday, "-")
 	d := profileData{P: p, Avatars: ui.AvatarNames(), Problem: problem,
 		Name:     p.shown(ui.Field{Name: "name", Label: "name", Value: p.Name, Placeholder: "what people call you", Autocomplete: "name", Err: errs["name"]}),
-		Pronouns: p.shown(ui.Field{Name: "pronouns", Label: "pronouns", Value: p.Pronouns, Placeholder: "optional", Hint: "e.g. she/her, they/them", Err: errs["pronouns"]}),
 		Bio:      p.shown(ui.Field{Name: "bio", Label: "bio", Type: "textarea", Rows: 3, Value: p.Bio, Placeholder: "what you make, what you're into", Hint: "280 characters", Err: errs["bio"]}),
 		Website:  p.shown(ui.Field{Name: "website", Label: "website", Value: p.Website, Placeholder: "example.com", Hint: "your main one, https only", Err: errs["website"]}),
 		Feed:     ui.Field{Name: "feed", Label: "blog feed", Value: p.Feed, Placeholder: "example.com/feed.xml", Hint: "RSS or Atom; your posts show on your portfolio. Leave empty to keep them off.", Err: errs["feed"]},
-		Birthday: p.shown(ui.Field{Name: "birthday", Label: "birthday", Value: p.Birthday, Placeholder: "MM-DD", Hint: "a cake on your portfolio that day", Err: errs["birthday"]}),
-		Year:     ui.Field{Name: "year", Label: "birth year", Value: year, Placeholder: "optional", Hint: "never shown to anyone", Err: errs["year"]},
-		Place:    p.shown(ui.Field{Name: "place", Label: "where", Value: p.Place, Placeholder: "school, city or nowhere", Err: errs["place"]}),
+		Birthday: p.shown(ui.Field{Name: "birthday"}),
+		Day:      ui.Field{Name: "bday-d", Label: "day", Type: "select", Options: dayOptions(day), Err: errs["birthday"]},
+		Month:    ui.Field{Name: "bday-m", Label: "month", Type: "select", Options: monthOptions(month)},
+		Year:     ui.Field{Name: "bday-y", Label: "year", Type: "select", Options: yearOptions(p.BirthYear, a.now().Year())},
 		Ring: ui.Field{Name: "ring", Type: "checkbox", Label: "put my site in the evil ring: a ← prev · next → strip links it to other members' sites",
 			Value: map[bool]string{true: "on"}[p.Ring]},
 	}
@@ -397,9 +396,68 @@ func (a *app) profileForm(w http.ResponseWriter, r *http.Request, p *profile, er
 	a.render(w, r, "profile", ui.Page{Title: "your profile", Path: "~/me/profile", Side: meSide, Current: "profile", Data: d})
 }
 
+// The birthday picker: day, month and an optional year, each a select ("" is not set).
+func dayOptions(cur string) []ui.Option {
+	opts := []ui.Option{{Value: "", Text: "—", Selected: cur == ""}}
+	for d := 1; d <= 31; d++ {
+		v := fmt.Sprintf("%02d", d)
+		opts = append(opts, ui.Option{Value: v, Text: strconv.Itoa(d), Selected: v == cur})
+	}
+	return opts
+}
+
+func monthOptions(cur string) []ui.Option {
+	opts := []ui.Option{{Value: "", Text: "—", Selected: cur == ""}}
+	for m := time.January; m <= time.December; m++ {
+		v := fmt.Sprintf("%02d", int(m))
+		opts = append(opts, ui.Option{Value: v, Text: m.String(), Selected: v == cur})
+	}
+	return opts
+}
+
+func yearOptions(cur, now int) []ui.Option {
+	opts := []ui.Option{{Value: "", Text: "—", Selected: cur == 0}}
+	for y := now; y >= 1940; y-- {
+		opts = append(opts, ui.Option{Value: strconv.Itoa(y), Text: strconv.Itoa(y), Selected: y == cur})
+	}
+	return opts
+}
+
+// birthday reads the picker: "MM-DD" and the year (0 if not given), or what's wrong.
+func birthday(day, month, year string, now int) (string, int, string) {
+	y := 0
+	if year != "" {
+		var err error
+		if y, err = strconv.Atoi(year); err != nil || y < 1900 || y > now {
+			return "", 0, "Pick a year from the list, or none."
+		}
+	}
+	if day == "" && month == "" {
+		if y != 0 {
+			return "", 0, "Pick the day and month too, or no year."
+		}
+		return "", 0, ""
+	}
+	if day == "" || month == "" {
+		return "", 0, "Pick both the day and the month, or neither."
+	}
+	d, err1 := strconv.Atoi(day)
+	m, err2 := strconv.Atoi(month)
+	if err1 != nil || err2 != nil || m < 1 || m > 12 || d < 1 {
+		return "", 0, "Pick the day and month from the lists."
+	}
+	leap := 2024 // any leap year, so 29 February is fine without a year
+	if y != 0 {
+		leap = y
+	}
+	if time.Date(leap, time.Month(m), d, 0, 0, 0, 0, time.UTC).Day() != d {
+		return "", 0, fmt.Sprintf("%s has no %d.", time.Month(m), d)
+	}
+	return fmt.Sprintf("%02d-%02d", m, d), y, ""
+}
+
 var (
-	birthdayRE = regexp.MustCompile(`^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$`)
-	hostRE     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(/[^\s]*)?$`)
+	hostRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(/[^\s]*)?$`)
 )
 
 // siteAddress cleans "https://Example.com/" to "example.com", or says what's wrong.
@@ -432,7 +490,6 @@ func (a *app) profileSave(w http.ResponseWriter, r *http.Request, me evil.User) 
 	before := *p
 	errs := map[string]string{}
 	p.Name = clip(r.FormValue("name"), 60)
-	p.Pronouns = clip(r.FormValue("pronouns"), 30)
 	p.Bio = strings.TrimSpace(strings.ReplaceAll(r.FormValue("bio"), "\r", ""))
 	if len([]rune(p.Bio)) > 280 {
 		errs["bio"] = fmt.Sprintf("%d characters; 280 at most.", len([]rune(p.Bio)))
@@ -440,22 +497,16 @@ func (a *app) profileSave(w http.ResponseWriter, r *http.Request, me evil.User) 
 	if p.Website, err = siteAddress(r.FormValue("website")); err != nil {
 		errs["website"] = err.Error() + "."
 	}
-	p.Place = clip(r.FormValue("place"), 60)
-	p.Birthday = strings.TrimSpace(r.FormValue("birthday"))
-	if p.Birthday != "" && !birthdayRE.MatchString(p.Birthday) {
-		errs["birthday"] = "Month and day, like 07-31."
-	}
-	p.BirthYear = 0
-	if y := strings.TrimSpace(r.FormValue("year")); y != "" {
-		if p.BirthYear, err = strconv.Atoi(y); err != nil || p.BirthYear < 1900 || p.BirthYear > a.now().Year() {
-			errs["year"] = "A year, like 2007, or nothing."
-		}
+	var bdayErr string
+	if p.Birthday, p.BirthYear, bdayErr = birthday(r.FormValue("bday-d"), r.FormValue("bday-m"), r.FormValue("bday-y"), a.now().Year()); bdayErr != "" {
+		errs["birthday"] = bdayErr
+		p.Birthday, p.BirthYear = before.Birthday, before.BirthYear
 	}
 	if av := r.FormValue("avatar"); slices.Contains(ui.AvatarNames(), av) {
 		p.Avatar = av
 	}
 	p.Ring = r.FormValue("ring") == "on"
-	for _, f := range []string{"name", "pronouns", "bio", "website", "birthday", "place"} {
+	for _, f := range []string{"name", "bio", "website", "birthday"} {
 		if v := r.FormValue("who-" + f); v == seeEveryone || v == seeMembers || v == seeMe {
 			p.Shown[f] = v
 		}

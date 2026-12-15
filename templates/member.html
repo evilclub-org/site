@@ -5,11 +5,10 @@
   <img class="pic" src="{{.P.Pic}}" width="96" height="96" alt="@{{.Handle}}'s picture">
   <div>
     <h1>@{{.Handle}}{{if .Cake}} <span title="it's their birthday" aria-label="birthday">🎂</span>{{end}}</h1>
-    {{if or .P.Name .P.Pronouns}}<p>{{.P.Name}}{{if and .P.Name .P.Pronouns}} · {{end}}<span class="k-dim">{{.P.Pronouns}}</span></p>{{end}}
+    {{with .P.Name}}<p>{{.}}</p>{{end}}
     {{with .P.Bio}}<p class="whoami-bio">{{.}}</p>{{end}}
     <dl class="whoami-facts">
       <dt>member</dt><dd>since {{.Joined.Format "January 2006"}}{{if eq .Role "admin"}} · {{chip "admin"}}{{end}}</dd>
-      {{with .P.Place}}<dt>where</dt><dd>{{.}}</dd>{{end}}
       {{with .P.Website}}<dt>site</dt><dd><a href="https://{{.}}" rel="me noopener">{{.}}</a>{{if $.Data.P.Ring}} <span class="k-dim">· in the ring</span>{{end}}</dd>{{end}}
       {{with .P.Socials}}<dt>links</dt><dd>{{range $i, $s := .}}{{if $i}} · {{end}}<span class="k-dim">{{$s.Site}}</span> {{$s.Value}}{{end}}</dd>{{end}}
     </dl>

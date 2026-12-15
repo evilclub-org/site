@@ -2,17 +2,45 @@
 {{with .Data}}
 <p class="k-prompt">notify --how</p>
 <h1>notifications</h1>
+<h2>phone</h2>
+{{if not (and .P.NtfyOn .P.NtfyTopic)}}
+<div class="k-panel">
+  <p>Get club news as notifications on your phone, with the free <a href="https://ntfy.sh" target="_blank" rel="noopener noreferrer">ntfy</a> app. No account, no number: you subscribe to a private topic.</p>
+  <form method="post" action="/me/notify/phone"><input type="hidden" name="on" value="1"><button class="k-cmd k-primary">set up my phone</button></form>
+</div>
+{{else}}
+<details class="k-fold k-step" open>
+  <summary><span class="k-step-n">1</span> get the ntfy app <span class="k-step-t">free</span></summary>
+  <div class="k-fold-body">
+    <p>On iPhone or Android: search for <b>ntfy</b> in the App Store or Google Play, or follow the links on <a href="https://docs.ntfy.sh/subscribe/phone/" target="_blank" rel="noopener noreferrer">ntfy's phone page</a>.</p>
+  </div>
+</details>
+<details class="k-fold k-step" open>
+  <summary><span class="k-step-n">2</span> subscribe to your topic</summary>
+  <div class="k-fold-body">
+    <p>In the app press <kbd>+</kbd>, paste this topic{{if ne .Server "https://ntfy.sh"}} and use the server <code>{{.Server}}</code>{{end}}, and subscribe:</p>
+    {{copyline .P.NtfyTopic}}
+    <p class="k-small"><a href="ntfy://{{.Host}}/{{.P.NtfyTopic}}">open it in the ntfy app ›</a> <span class="k-dim">(on the phone with the app)</span></p>
+    <p class="k-hint">It's your private topic: anyone who knows it can read it, so keep it to yourself.</p>
+  </div>
+</details>
+<details class="k-fold k-step" open>
+  <summary><span class="k-step-n">3</span> send a test</summary>
+  <div class="k-fold-body">
+    <form method="post" action="/me/notify/test"><button class="k-btn">send a test</button></form>
+    {{if .Tested}}<p class="k-dim">Sent. It should be on your phone within a few seconds.</p>{{end}}
+  </div>
+</details>
+<div class="k-actions">
+  <form method="post" action="/me/notify/topic"><button class="k-btn" data-confirm="really? the old topic stops working">new topic</button></form>
+  <form method="post" action="/me/notify/phone"><input type="hidden" name="on" value="0"><button class="k-btn" data-confirm="really? your phone stops hearing from the club">turn phone off</button></form>
+</div>
+{{end}}
+
 <form class="k-form" method="post" action="/me/notify" id="notify">
+  <h2>email</h2>
   <div class="k-panel">
     <div class="k-field k-field-check"><label><input type="checkbox" name="email" value="on"{{if .P.EmailOn}} checked{{end}}> email <span class="k-dim">to the address you log in with</span></label></div>
-    <div class="k-field k-field-check"><label><input type="checkbox" name="ntfy" value="on"{{if .P.NtfyOn}} checked{{end}}> phone, with the free <a href="https://ntfy.sh" rel="noopener">ntfy</a> app</label></div>
-    {{if and .P.NtfyOn .P.NtfyTopic}}
-    <p class="k-dim">Subscribe to your private topic in ntfy{{if ne .Server "https://ntfy.sh"}} on {{.Server}}{{end}}:</p>
-    {{copyline .P.NtfyTopic}}
-    <p class="k-hint">Anyone who knows the topic can read it, so keep it to yourself.</p>
-    {{else if .P.NtfyOn}}
-    <p class="k-hint">Save to get your private topic.</p>
-    {{end}}
   </div>
 
   <h2>notify --what</h2>
@@ -21,15 +49,8 @@
     <label class="k-row"><span class="k-grow">{{.Name}} <span class="k-dim k-small">{{.Note}}</span></span><input type="checkbox" name="t-{{.Key}}" value="on"{{if .On}} checked{{end}}></label>
   {{- end}}
   </div>
-  <p class="k-hint">Messages an admin writes to you directly always arrive. Leaving an event or quest stops its messages too.</p>
+  <p class="k-hint">These go to your phone and email alike. Messages an admin writes to you directly always arrive. Leaving an event or quest stops its messages too.</p>
   <div class="k-submit"><button class="k-cmd k-primary">save</button></div>
 </form>
-{{if and .P.NtfyOn .P.NtfyTopic}}
-<div class="k-actions">
-  <form method="post" action="/me/notify/test"><button class="k-btn">send a test</button></form>
-  <form method="post" action="/me/notify/topic"><button class="k-btn" data-confirm="really? the old topic stops">new topic</button></form>
-  {{if .Tested}}<span class="k-dim k-small">sent, check your phone</span>{{end}}
-</div>
-{{end}}
 {{end}}
 {{end}}

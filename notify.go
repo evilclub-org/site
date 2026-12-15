@@ -168,7 +168,8 @@ func newTopic() string { return "evilclub-" + strings.ToLower(rand.Text()[:16]) 
 type notifyData struct {
 	P      *profile
 	Topics []topicRow
-	Server string
+	Server string // the ntfy server, https://ntfy.sh unless NTFY_SERVER says otherwise
+	Host   string // its host, for the ntfy:// link that opens the app
 	Tested bool
 }
 
@@ -184,6 +185,10 @@ func (a *app) notifyPage(w http.ResponseWriter, r *http.Request, me evil.User) {
 		return
 	}
 	d := notifyData{P: p, Server: strings.TrimSuffix(a.set.get("NTFY_SERVER"), "/"), Tested: r.URL.Query().Has("tested")}
+	if d.Server == "" {
+		d.Server = "https://ntfy.sh"
+	}
+	d.Host = strings.TrimPrefix(strings.TrimPrefix(d.Server, "https://"), "http://")
 	for _, t := range a.topicsFor(me.Handle) {
 		d.Topics = append(d.Topics, topicRow{t, !slices.Contains(p.Muted, t.Key)})
 	}
@@ -197,11 +202,7 @@ func (a *app) notifySave(w http.ResponseWriter, r *http.Request, me evil.User) {
 		return
 	}
 	before := *p
-	p.EmailOn = r.FormValue("email") == "on"
-	p.NtfyOn = r.FormValue("ntfy") == "on"
-	if p.NtfyOn && p.NtfyTopic == "" {
-		p.NtfyTopic = newTopic()
-	}
+	p.EmailOn = r.FormValue("email") == "on" // the phone has its own switch: notifyPhone
 	p.Muted = []string{}
 	for _, t := range a.topicsFor(me.Handle) {
 		if r.FormValue("t-"+t.Key) != "on" {
@@ -218,6 +219,37 @@ func (a *app) notifySave(w http.ResponseWriter, r *http.Request, me evil.User) {
 			return err
 		}
 		cur.EmailOn, cur.NtfyOn, cur.Muted = before.EmailOn, before.NtfyOn, before.Muted
+		return a.db.saveProfile(cur)
+	})
+	a.back(w, r, "/me/notify")
+}
+
+// notifyPhone turns phone notifications on (making a private topic the first time) or off.
+func (a *app) notifyPhone(w http.ResponseWriter, r *http.Request, me evil.User) {
+	p, err := a.db.profile(me.Handle)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	was := p.NtfyOn
+	p.NtfyOn = r.FormValue("on") == "1"
+	if p.NtfyOn && p.NtfyTopic == "" {
+		p.NtfyTopic = newTopic()
+	}
+	if err := a.db.saveProfile(p); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	text := "phone notifications are on: follow the steps below"
+	if !p.NtfyOn {
+		text = "phone notifications are off"
+	}
+	a.undo.did(me.Handle, text, func() error {
+		cur, err := a.db.profile(me.Handle)
+		if err != nil {
+			return err
+		}
+		cur.NtfyOn = was
 		return a.db.saveProfile(cur)
 	})
 	a.back(w, r, "/me/notify")

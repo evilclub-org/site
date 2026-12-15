@@ -136,6 +136,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /me/profile/picture/remove", a.member(a.pictureRemove))
 	mux.HandleFunc("GET /me/notify", a.member(a.notifyPage))
 	mux.HandleFunc("POST /me/notify", a.member(a.notifySave))
+	mux.HandleFunc("POST /me/notify/phone", a.member(a.notifyPhone))
 	mux.HandleFunc("POST /me/notify/test", a.member(a.notifyTest))
 	mux.HandleFunc("POST /me/notify/topic", a.member(a.notifyTopic))
 	mux.HandleFunc("POST /undo/{token}", a.member(a.undoDo))

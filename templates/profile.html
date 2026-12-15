@@ -37,16 +37,13 @@
 
   <h2>about you</h2>
   <p class="k-dim">Each field says who sees it.</p>
-  <div class="k-form k-cols">
-    {{template "shown" .Name}}
-    {{template "shown" .Pronouns}}
-  </div>
+  {{template "shown" .Name}}
   {{template "shown" .Bio}}
-  <div class="k-form k-cols">
-    {{template "shown" .Birthday}}
-    {{field .Year}}
-    {{template "shown" .Place}}
-  </div>
+  <fieldset class="bday">
+    <div class="bday-head"><legend>birthday</legend>{{template "who" .Birthday}}</div>
+    <div class="bday-pick">{{field .Day}}{{field .Month}}{{field .Year}}</div>
+    <p class="k-hint">A cake by your name on your portfolio that day. The year is optional and never shown.</p>
+  </fieldset>
 
   <h2>your corners of the web</h2>
   {{template "shown" .Website}}
