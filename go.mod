@@ -3,7 +3,7 @@ module github.com/evilclub-org/site
 go 1.26.0
 
 require (
-	github.com/evilclub-org/kit v0.1.7
+	github.com/evilclub-org/kit v0.1.10
 	modernc.org/sqlite v1.64.0
 )
 

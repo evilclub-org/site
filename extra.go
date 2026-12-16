@@ -116,7 +116,7 @@ func (a *app) robots(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) sitemap(w http.ResponseWriter, r *http.Request) {
-	urls := []string{"/", "/events", "/members", "/tools", "/ring"}
+	urls := []string{"/", "/events", "/members", "/tools", "/diary", "/ring"}
 	if _, all, err := a.memberMap(); err == nil {
 		for _, u := range all {
 			urls = append(urls, "/members/"+u.Handle)
