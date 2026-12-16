@@ -21,7 +21,7 @@ import (
 // what it reported. A quest is an always-open challenge that site itself checks, hourly.
 
 var quests = map[string]string{
-	"ship-site":  "your website is on your profile, answers over https, and links back to evilclub.org",
+	"ship-site":  "your website is on your profile and answers over https",
 	"first-post": "your connected feed has a post from after you joined",
 	"manual":     "an admin ticks it off",
 }

@@ -203,7 +203,7 @@ func (a *app) checkQuest(e event, handle string) {
 	done := false
 	switch e.Rule {
 	case "ship-site":
-		done = p.Website != "" && a.linksBack(p.Website)
+		done = p.Website != "" && a.answers(p.Website)
 	case "first-post":
 		posts, _ := a.db.posts(handle, 30)
 		joins, _ := a.db.joinsOf(handle)
@@ -227,14 +227,10 @@ func (a *app) checkQuest(e event, handle string) {
 	}
 }
 
-// linksBack: the site answers over https and mentions evilclub.org somewhere in its page.
-func (a *app) linksBack(site string) bool {
+// answers: the site loads over https.
+func (a *app) answers(site string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	b, final, err := fetchOutside(ctx, "https://"+strings.TrimPrefix(site, "https://"), 2<<20)
-	if err != nil || final.Scheme != "https" {
-		return false
-	}
-	host := strings.TrimPrefix(strings.TrimPrefix(a.site, "https://"), "http://")
-	return strings.Contains(string(b), "evilclub.org") || strings.Contains(string(b), host)
+	_, final, err := fetchOutside(ctx, "https://"+strings.TrimPrefix(site, "https://"), 2<<20)
+	return err == nil && final.Scheme == "https"
 }
