@@ -224,9 +224,13 @@ func (a *app) memberPage(w http.ResponseWriter, r *http.Request) {
 	d.Awards, _ = a.db.awards("handle = ? AND state = 'given'", u.Handle)
 	d.Stickers, _ = a.db.stickers("handle = ?", u.Handle)
 	d.Entries, _ = a.db.entriesOf(u.Handle)
+	made := map[string]bool{} // a quest with an entry shows as that entry, once
+	for _, e := range d.Entries {
+		made[e.Event] = true
+	}
 	joins, _ := a.db.joinsOf(u.Handle)
 	for _, j := range joins {
-		if !j.Done.IsZero() {
+		if !j.Done.IsZero() && !made[j.Event] {
 			d.Quests = append(d.Quests, j)
 		}
 	}

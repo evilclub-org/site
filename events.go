@@ -479,6 +479,7 @@ func (a *app) checkAll() {
 	if err != nil {
 		return
 	}
+	a.finishFromEntries(events)
 	for _, e := range events {
 		if !e.Quest() || e.Paused || e.Rule == "manual" {
 			continue
@@ -487,6 +488,28 @@ func (a *app) checkAll() {
 		for _, j := range joins {
 			if j.Done.IsZero() {
 				a.checkQuest(e, j.Handle)
+			}
+		}
+	}
+}
+
+// finishFromEntries: a quest with its own app lists what members finished there (a shipped
+// website, say). Being on that list joins the quest and finishes it, whatever its rule.
+func (a *app) finishFromEntries(events []event) {
+	for _, e := range events {
+		if !e.Quest() || e.Upstream == "" || e.Paused {
+			continue
+		}
+		handles, err := a.db.entryHandles(e.Name)
+		if err != nil {
+			continue
+		}
+		for _, h := range handles {
+			if err := a.db.join(e.Name, h); err != nil {
+				continue
+			}
+			if _, err := a.complete(e, h); err != nil {
+				log.Printf("quest %s for @%s: %v", e.Name, h, err)
 			}
 		}
 	}

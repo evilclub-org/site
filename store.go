@@ -581,6 +581,23 @@ func (s *store) setEntries(eventName string, list []entry) error {
 	})
 }
 
+func (s *store) entryHandles(eventName string) ([]string, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT handle FROM entries WHERE event = ?`, eventName)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var h string
+		if err := rows.Scan(&h); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
 func (s *store) entriesOf(handle string) ([]entry, error) {
 	rows, err := s.db.Query(`SELECT n.event, n.handle, n.title, n.url, n.note FROM entries n
 	  LEFT JOIN events e ON e.name = n.event WHERE n.handle = ? ORDER BY coalesce(e.starts, e.created) DESC`, handle)

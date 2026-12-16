@@ -690,6 +690,25 @@ func TestQuestWithItsOwnApp(t *testing.T) {
 	}
 }
 
+// A shipped site from the quest's own app finishes the quest (joining it if need be), once, and
+// the portfolio shows it as one row.
+func TestEntryFinishesQuest(t *testing.T) {
+	ta := newTestApp(t)
+	ta.as("boss", "POST", "/admin/events", url.Values{"name": {"website"}, "kind": {"quest"}, "gives": {"sticker"},
+		"rule": {"ship-site"}, "upstream": {"ev-website:8080"}})
+	ta.db.setEntries("website", []entry{{Handle: "nyx", Title: "nyx.dev", URL: "/quests/website/s/nyx", Note: "shipped Dec 2026"}})
+	events, _ := ta.db.events()
+	ta.finishFromEntries(events)
+	ta.finishFromEntries(events)
+	if k, _ := ta.db.stickers("handle = ?", "nyx"); len(k) != 1 {
+		t.Fatalf("stickers = %d, want 1", len(k))
+	}
+	page := ta.as("", "GET", "/members/nyx", nil).Body.String()
+	if !strings.Contains(page, "nyx.dev") || strings.Contains(page, ">quest<") {
+		t.Error("the portfolio should show the site, not a second quest row")
+	}
+}
+
 // auth asks site for the login note; a text that was reset comes back as its default, so auth
 // doesn't keep the old one.
 func TestTextForAuthFallsBackToDefault(t *testing.T) {
