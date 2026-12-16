@@ -660,3 +660,32 @@ func TestSocialsOnPortfolio(t *testing.T) {
 		t.Errorf("a bad form saved socials %+v", p.Socials)
 	}
 }
+
+// A quest can be an online event: its own app at /quests/<name>/, with a key; one without an app
+// is just a row on the events page.
+func TestQuestWithItsOwnApp(t *testing.T) {
+	ta := newTestApp(t)
+	w := ta.as("boss", "POST", "/admin/events", url.Values{"name": {"website"}, "kind": {"quest"}, "gives": {"sticker"},
+		"rule": {"ship-site"}, "upstream": {"ev-website:8080"}})
+	if regexpFind(w.Body.String(), `ev_[a-z0-9]+`) == "" {
+		t.Error("a quest with an app got no key")
+	}
+	ta.as("boss", "POST", "/admin/events", url.Values{"name": {"show-up"}, "kind": {"quest"}, "rule": {"manual"}})
+	e, _ := ta.db.event("website")
+	if e == nil || !e.Quest() || e.Upstream != "ev-website:8080" || e.Path() != "/quests/website/" {
+		t.Fatalf("website = %+v", e)
+	}
+	if e, _ := ta.db.event("show-up"); e == nil || e.Upstream != "" || e.Path() != "/events#show-up" {
+		t.Fatalf("show-up = %+v", e)
+	}
+	page := ta.as("", "GET", "/events", nil).Body.String()
+	if !strings.Contains(page, `<a href="/quests/website/">website</a>`) || strings.Contains(page, `href="/events#show-up">show-up`) {
+		t.Error("the events page doesn't link the quest's own page (only)")
+	}
+	if w := ta.as("", "GET", "/quests", nil); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/events#quests" {
+		t.Errorf("/quests = %d %s", w.Code, w.Header().Get("Location"))
+	}
+	if w := ta.as("boss", "POST", "/admin/events", url.Values{"name": {"bad"}, "kind": {"quest"}, "rule": {"manual"}, "upstream": {"no port"}}); !strings.Contains(w.Body.String(), "host:port") {
+		t.Error("a bad container was taken")
+	}
+}

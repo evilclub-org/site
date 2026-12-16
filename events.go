@@ -18,7 +18,8 @@ import (
 )
 
 // An event is its own container at /events/<name>/; site keeps its listing, who joined, and
-// what it reported. A quest is an always-open challenge that site itself checks, hourly.
+// what it reported. A quest is always open, and site checks hourly whether each member did it;
+// it may have its own container too, at /quests/<name>/ (an online event).
 
 var quests = map[string]string{
 	"ship-site":  "your website is on your profile and answers over https",
@@ -149,16 +150,16 @@ func (a *app) eventsForm(w http.ResponseWriter, r *http.Request, me evil.User, p
 	}
 	kind := r.FormValue("kind")
 	f := adminEventsData{Events: append(d.Events, d.Quests...), Problem: problem, NewKey: newKey, NewKeyFor: keyFor,
-		Name:  ui.Field{Name: "name", Label: "name", Value: r.FormValue("name"), Placeholder: "hackathon", Hint: "lowercase; becomes /events/<name>/", Required: true},
+		Name:  ui.Field{Name: "name", Label: "name", Value: r.FormValue("name"), Placeholder: "hackathon", Hint: "lowercase; becomes /events/<name>/, or /quests/<name>/", Required: true},
 		Title: ui.Field{Name: "title", Label: "title", Value: r.FormValue("title"), Placeholder: "build a chess bot"},
 		Blurb: ui.Field{Name: "blurb", Label: "one line about it", Value: r.FormValue("blurb"), Placeholder: "bots play each other every night"},
 		Kind: ui.Field{Name: "kind", Label: "kind", Type: "select", Options: []ui.Option{
 			{Value: "event", Text: "dated event, its own container", Selected: kind != "quest"},
-			{Value: "quest", Text: "always open (quest), checked by site", Selected: kind == "quest"}}},
+			{Value: "quest", Text: "always open (quest), done is checked by site", Selected: kind == "quest"}}},
 		Starts:   ui.Field{Name: "starts", Label: "starts", Type: "date", Value: r.FormValue("starts"), Hint: "events only"},
 		Ends:     ui.Field{Name: "ends", Label: "ends", Type: "date", Value: r.FormValue("ends"), Hint: "events only; it stays online after"},
 		Orgs:     ui.Field{Name: "organizers", Label: "organizers", Value: r.FormValue("organizers"), Placeholder: "@handle @handle"},
-		Upstream: ui.Field{Name: "upstream", Label: "container", Value: r.FormValue("upstream"), Placeholder: "ev-<name>:8080", Hint: "events only; site pings it and asks for entries"},
+		Upstream: ui.Field{Name: "upstream", Label: "container", Value: r.FormValue("upstream"), Placeholder: "ev-<name>:8080", Hint: "site pings it and asks for entries; quests may leave it empty"},
 		Gives: ui.Field{Name: "gives", Label: "gives", Type: "select", Hint: "quests only", Options: []ui.Option{
 			{Value: "sticker", Text: "a sticker", Selected: r.FormValue("gives") != "badge"},
 			{Value: "badge", Text: "a badge", Selected: r.FormValue("gives") == "badge"}}},
@@ -172,6 +173,8 @@ func (a *app) eventsForm(w http.ResponseWriter, r *http.Request, me evil.User, p
 }
 
 var nameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,22}[a-z0-9])?$`)
+
+var upstreamRE = regexp.MustCompile(`^[a-z0-9.-]+:\d{2,5}$`)
 
 var reservedEvents = map[string]bool{"quests": true, "new": true, "admin": true, "feed": true, "join": true}
 
@@ -199,7 +202,11 @@ func eventFromForm(r *http.Request, e *event) string {
 		if _, ok := quests[e.Rule]; !ok {
 			return "Pick when the quest counts as done."
 		}
-		e.Starts, e.Ends, e.Upstream = time.Time{}, time.Time{}, ""
+		e.Starts, e.Ends = time.Time{}, time.Time{}
+		e.Upstream = strings.TrimSpace(r.FormValue("upstream"))
+		if e.Upstream != "" && !upstreamRE.MatchString(e.Upstream) {
+			return "The container is host:port, like ev-chess:8080."
+		}
 		return ""
 	}
 	if e.Starts, err = parseDay(r.FormValue("starts")); err != nil {
@@ -218,7 +225,7 @@ func eventFromForm(r *http.Request, e *event) string {
 	if e.Upstream == "" {
 		e.Upstream = "ev-" + e.Name + ":8080"
 	}
-	if !regexp.MustCompile(`^[a-z0-9.-]+:\d{2,5}$`).MatchString(e.Upstream) {
+	if !upstreamRE.MatchString(e.Upstream) {
 		return "The container is host:port, like ev-chess:8080."
 	}
 	return ""
@@ -246,8 +253,8 @@ func (a *app) addEvent(w http.ResponseWriter, r *http.Request, me evil.User) {
 	}
 	a.logAs(me, "added %s %s", e.Kind, e.Name)
 	a.undo.did(me.Handle, "added "+e.Name, func() error { return a.db.deleteEvent(e.Name) })
-	if !e.Quest() {
-		if e.State(a.now()) != "ended" {
+	if e.Upstream != "" {
+		if !e.Quest() && e.State(a.now()) != "ended" {
 			members, _ := a.allHandles()
 			a.queue(send{Title: "new event: " + e.Name, Body: strings.TrimSpace(e.Title + "\n" + e.Blurb), Link: e.Path(),
 				Topic: "events", Label: "everyone (new event)", Handles: members, By: me.Handle}, time.Minute)
@@ -440,7 +447,7 @@ func (a *app) checkHealth() {
 		return
 	}
 	for _, e := range events {
-		if e.Quest() || e.Upstream == "" {
+		if e.Upstream == "" {
 			continue
 		}
 		health := "down"
@@ -494,7 +501,7 @@ func (a *app) fetchEntries() {
 		return
 	}
 	for _, e := range events {
-		if e.Quest() || e.Upstream == "" {
+		if e.Upstream == "" {
 			continue
 		}
 		res, err := a.web.Get("http://" + e.Upstream + "/_event/entries")

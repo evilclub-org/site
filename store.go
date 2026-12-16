@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS events (
   kind       TEXT NOT NULL,              -- event | quest
   starts     INTEGER,
   ends       INTEGER,
-  upstream   TEXT NOT NULL DEFAULT '',   -- event container, host:port
+  upstream   TEXT NOT NULL DEFAULT '',   -- its container, host:port; optional for quests
   organizers TEXT NOT NULL DEFAULT '',
   gives      TEXT NOT NULL DEFAULT '',   -- quests: sticker | badge
   rule       TEXT NOT NULL DEFAULT '',   -- quests: ship-site | first-post | manual
@@ -406,9 +406,14 @@ func (e event) State(now time.Time) string {
 	return "open"
 }
 
+// Path is where it lives: an event's app at /events/<name>/, a quest's at /quests/<name>/.
+// A quest with no app of its own is a row on the events page.
 func (e event) Path() string {
-	if e.Quest() {
-		return "/events/quests#" + e.Name
+	switch {
+	case e.Quest() && e.Upstream == "":
+		return "/events#" + e.Name
+	case e.Quest():
+		return "/quests/" + e.Name + "/"
 	}
 	return "/events/" + e.Name + "/"
 }

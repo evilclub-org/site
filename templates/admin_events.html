@@ -18,13 +18,13 @@
       <td><a href="{{.Path}}">{{.Name}}</a></td>
       <td>{{chip .State}}</td>
       <td class="k-dim">{{if .Quest}}{{.Rule}} → {{.Gives}}{{else}}{{.Dates}}{{end}}</td>
-      <td class="k-dim">{{if .Quest}}checked by site{{else}}{{.Upstream}}{{end}}</td>
-      <td>{{if .Quest}}<span class="k-dim">–</span>{{else if eq .Health "up"}}{{dot "up"}} up{{else if eq .Health "down"}}{{dot "down"}} down{{else}}{{dot "idle"}} unknown{{end}}</td>
+      <td class="k-dim">{{or .Upstream "checked by site"}}</td>
+      <td>{{if not .Upstream}}<span class="k-dim">–</span>{{else if eq .Health "up"}}{{dot "up"}} up{{else if eq .Health "down"}}{{dot "down"}} down{{else}}{{dot "idle"}} unknown{{end}}</td>
       <td class="k-num">{{.Members}}{{if .Quest}} <span class="k-dim">· {{.Finished}} done</span>{{end}}</td>
       <td class="k-dim">{{.Organizers}}</td>
       <td class="k-end">
-        {{- if .Quest}}<form method="post" action="/admin/events/{{.Name}}"><input type="hidden" name="paused" value="{{if .Paused}}0{{else}}1{{end}}"><button class="k-btn">{{if .Paused}}resume{{else}}pause{{end}}</button></form>
-        {{- else}}<form method="post" action="/admin/events/{{.Name}}/key"><button class="k-btn" data-confirm="the old key stops">new key</button></form>{{end}}
+        {{- if .Quest}}<form method="post" action="/admin/events/{{.Name}}"><input type="hidden" name="paused" value="{{if .Paused}}0{{else}}1{{end}}"><button class="k-btn">{{if .Paused}}resume{{else}}pause{{end}}</button></form>{{end}}
+        {{- if .Upstream}}<form method="post" action="/admin/events/{{.Name}}/key"><button class="k-btn" data-confirm="the old key stops">new key</button></form>{{end}}
         <form method="post" action="/admin/events/{{.Name}}/delete"><button class="k-btn" data-confirm="really remove?">remove</button></form>
       </td>
     </tr>
@@ -45,7 +45,7 @@
     {{field .Starts}}{{field .Ends}}{{field .Upstream}}
     {{field .Gives}}{{field .Rule}}
   </div>
-  <p class="k-hint">An event's container still goes in docker-compose.yml, plus one <code>import event &lt;name&gt;</code> line in the Caddyfile; until it answers, it shows as down. Members hear about a new event a minute after you add it (undo stops that too).</p>
+  <p class="k-hint">An event's container still goes in docker-compose.yml, plus one <code>import event &lt;name&gt;</code> line (a quest's: <code>import quest &lt;name&gt;</code>) in the Caddyfile; until it answers, it shows as down. Members hear about a new event a minute after you add it (undo stops that too).</p>
   <div class="k-submit"><button class="k-cmd k-primary">add</button></div>
 </form>
 {{end}}

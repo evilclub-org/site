@@ -14,15 +14,13 @@
   <p class="k-empty">no events yet. the next one is being cooked.</p>
 {{- end}}
 </div>
-<p class="k-dim k-small">Ended events stay online, with their results.</p>
 
 <h2 id="quests">quests</h2>
-<p class="k-dim">Always open. Join one, do the thing, and it's ticked off by itself within the hour.</p>
 <div class="k-rows">
 {{- range .Quests}}
   <div class="k-row ev-row" id="{{.Name}}">
     <span class="ev-chip">{{if .Done}}{{chip "always" "done"}}{{else}}{{chip .State (or (and .Joined "joined") .State)}}{{end}}</span>
-    <span class="ev-when">{{.Name}}</span>
+    <span class="ev-when">{{if .Upstream}}<a href="{{.Path}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</span>
     <span class="ev-what k-dim">{{or .Blurb .RuleText}} → <span class="k-accent">{{.Gives}}</span></span>
     <span class="ev-act">{{if not .Done}}{{template "join" .}}{{end}}</span>
   </div>
