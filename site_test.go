@@ -713,3 +713,17 @@ func TestTextForAuthFallsBackToDefault(t *testing.T) {
 		t.Errorf("unknown = %d", c)
 	}
 }
+
+// The tools page shows every tool as a card, and the top bar links to it.
+func TestToolsPage(t *testing.T) {
+	ta := newTestApp(t)
+	page := ta.as("", "GET", "/tools", nil).Body.String()
+	for _, want := range []string{`<a href="/tools/kit/">kit</a>`, `src="/static/tools/kit.png"`, `href="/tools"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("tools page lacks %s", want)
+		}
+	}
+	if w := ta.as("", "GET", "/static/tools/kit.png", nil); w.Code != 200 {
+		t.Errorf("kit picture = %d", w.Code)
+	}
+}

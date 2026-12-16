@@ -1,0 +1,18 @@
+{{define "main"}}
+<p class="k-prompt">ls ~/tools</p>
+<h1>tools</h1>
+<div class="k-grid">
+{{- range .Data}}
+  <article class="k-card">
+    <a class="k-card-media" href="{{.Href}}"><img src="{{.Picture}}" alt="" loading="lazy"></a>
+    <div class="k-card-body">
+      <h3 class="k-card-title"><a href="{{.Href}}">{{.Name}}</a></h3>
+      <p class="k-card-desc">{{.Blurb}}</p>
+      <p class="k-card-links"><a href="{{.Href}}">open</a> <a href="{{.Source}}">source ↗</a></p>
+    </div>
+  </article>
+{{- else}}
+  <p class="k-empty">no tools yet.</p>
+{{- end}}
+</div>
+{{end}}

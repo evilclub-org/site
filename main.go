@@ -115,6 +115,7 @@ func (a *app) routes() http.Handler {
 	// everyone
 	mux.HandleFunc("GET /{$}", a.home)
 	mux.HandleFunc("GET /events", a.eventsPage)
+	mux.HandleFunc("GET /tools", a.toolsPage)
 	mux.HandleFunc("GET /quests", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/events#quests", http.StatusSeeOther)
 	})
