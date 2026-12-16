@@ -261,13 +261,24 @@ func (a *app) hookGone(w http.ResponseWriter, r *http.Request) {
 
 // hookText serves site text other apps show, like the note under auth's login form.
 func (a *app) hookText(w http.ResponseWriter, r *http.Request) {
-	t, err := a.db.text(r.PathValue("key"))
-	if err != nil || t == nil {
+	// a text that was never edited (or was reset) is its default, so auth doesn't keep an old one
+	key := r.PathValue("key")
+	t, err := a.db.text(key)
+	if err != nil {
+		http.Error(w, "text unavailable", http.StatusInternalServerError)
+		return
+	}
+	body := ""
+	if t != nil {
+		body = t.Body
+	} else if d := textDefFor(key); d != nil {
+		body = d.Default
+	} else {
 		http.NotFound(w, r)
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	io.WriteString(w, t.Body)
+	io.WriteString(w, body)
 }
 
 func keyHash(key string) string {

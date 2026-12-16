@@ -689,3 +689,27 @@ func TestQuestWithItsOwnApp(t *testing.T) {
 		t.Error("a bad container was taken")
 	}
 }
+
+// auth asks site for the login note; a text that was reset comes back as its default, so auth
+// doesn't keep the old one.
+func TestTextForAuthFallsBackToDefault(t *testing.T) {
+	ta := newTestApp(t)
+	get := func(key string) (int, string) {
+		r := httptest.NewRequest("GET", "/_site/text/"+key, nil)
+		r.Header.Set("X-Evil-Key", "k3y")
+		w := httptest.NewRecorder()
+		ta.h.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+	ta.db.setText("login", "an old note", "test")
+	if c, b := get("login"); c != 200 || b != "an old note" {
+		t.Errorf("saved = %d %q", c, b)
+	}
+	ta.db.setText("login", "", "test")
+	if c, b := get("login"); c != 200 || b != textDefFor("login").Default {
+		t.Errorf("reset = %d %q", c, b)
+	}
+	if c, _ := get("no-such-text"); c != 404 {
+		t.Errorf("unknown = %d", c)
+	}
+}
