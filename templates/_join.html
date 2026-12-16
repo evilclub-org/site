@@ -1,7 +1,7 @@
 {{define "join"}}
 {{- if or (eq .State "ended") .Paused}}
-{{- else if not .LoggedIn}}<a class="k-btn" href="/login?next=/events" title="log in, then join">join</a>
-{{- else if .Joined}}<form method="post" action="/join/{{.Name}}/leave"><button class="k-btn">leave</button></form>
-{{- else}}<form method="post" action="/join/{{.Name}}"><button class="k-btn k-primary">join</button></form>
+{{- else if not .LoggedIn}}<a class="k-cmd k-primary" href="/login?next=/events" title="log in, then join">join</a>
+{{- else if .Joined}}<form method="post" action="/join/{{.Name}}/leave"><button class="k-cmd">leave</button></form>
+{{- else}}<form method="post" action="/join/{{.Name}}"><button class="k-cmd k-primary">join</button></form>
 {{- end}}
 {{- end}}

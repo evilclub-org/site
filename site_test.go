@@ -679,7 +679,7 @@ func TestQuestWithItsOwnApp(t *testing.T) {
 		t.Fatalf("show-up = %+v", e)
 	}
 	page := ta.as("", "GET", "/events", nil).Body.String()
-	if !strings.Contains(page, `<a href="/quests/website/">website</a>`) || strings.Contains(page, `href="/events#show-up">show-up`) {
+	if !strings.Contains(page, `<a class="k-row-link k-w12" href="/quests/website/">website</a>`) || strings.Contains(page, `href="/events#show-up"`) {
 		t.Error("the events page doesn't link the quest's own page (only)")
 	}
 	if w := ta.as("", "GET", "/quests", nil); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/events#quests" {

@@ -4,11 +4,12 @@
 <h1>events</h1>
 <div class="k-rows">
 {{- range .Events}}
-  <div class="k-row ev-row">
-    <span class="ev-chip">{{chip .State (or (and .Joined "joined") .State)}}</span>
-    <span class="ev-when k-dim">{{.Dates}}</span>
-    <span class="ev-what"><a href="{{.Path}}">{{.Name}}</a>{{if and .Title (ne .Title .Name)}} <span class="k-dim">· {{.Title}}</span>{{end}}</span>
-    <span class="ev-act">{{template "join" .}}</span>
+  <div class="k-row" id="{{.Name}}">
+    {{chip .State (or (and .Joined "joined") .State)}}
+    <span class="k-dim k-w12">{{.Dates}}</span>
+    <a class="k-row-link k-w12" href="{{.Path}}">{{.Name}}</a>
+    <span class="k-grow">{{or .Blurb .Title}}</span>
+    <span class="k-end">{{template "join" .}}</span>
   </div>
 {{- else}}
   <p class="k-empty">no events yet. the next one is being cooked.</p>
@@ -18,11 +19,12 @@
 <h2 id="quests">quests</h2>
 <div class="k-rows">
 {{- range .Quests}}
-  <div class="k-row ev-row" id="{{.Name}}">
-    <span class="ev-chip">{{if .Done}}{{chip "always" "done"}}{{else}}{{chip .State (or (and .Joined "joined") .State)}}{{end}}</span>
-    <span class="ev-when">{{if .Upstream}}<a href="{{.Path}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</span>
-    <span class="ev-what k-dim">{{or .Blurb .RuleText}} → <span class="k-accent">{{.Gives}}</span></span>
-    <span class="ev-act">{{if not .Done}}{{template "join" .}}{{end}}</span>
+  <div class="k-row" id="{{.Name}}">
+    {{if .Done}}{{chip "always" "done"}}{{else}}{{chip .State (or (and .Joined "joined") .State)}}{{end}}
+    <span class="k-dim k-w12">→ {{.Gives}}</span>
+    {{if .Upstream}}<a class="k-row-link k-w12" href="{{.Path}}">{{.Name}}</a>{{else}}<span class="k-w12">{{.Name}}</span>{{end}}
+    <span class="k-grow">{{or .Blurb .RuleText}}</span>
+    <span class="k-end">{{if not .Done}}{{template "join" .}}{{end}}</span>
   </div>
 {{- else}}
   <p class="k-empty">no quests yet.</p>
