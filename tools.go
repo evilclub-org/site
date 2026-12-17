@@ -15,6 +15,8 @@ type tool struct {
 var tools = []tool{
 	{Name: "kit", Href: "/tools/kit/", Picture: "/static/tools/kit.png", Source: "https://github.com/evilclub-org/kit",
 		Blurb: "Every piece of the evil club look, with the code that draws it. Every club app is built with it."},
+	{Name: "evil timer", Href: "/tools/timer/", Picture: "/static/tools/timer.png", Source: "https://github.com/evilclub-org/timer",
+		Blurb: "A countdown for talks and hackathons, for the projector. It lies, taunts and sets the room on fire as time runs out."},
 }
 
 func (a *app) toolsPage(w http.ResponseWriter, r *http.Request) {
